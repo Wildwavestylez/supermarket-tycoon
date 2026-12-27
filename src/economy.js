@@ -73,7 +73,7 @@ function circleOverlapFraction(r1, r2, d) {
   return Math.max(0, Math.min(1, (a1 + a2 - a3) / (Math.PI * r1 * r1)));
 }
 
-export function effectivePopulation(store, allStores = [store]) {
+export function effectivePopulation(store, allStores = [store], competitors = [], contextDay = 0) {
   const population = estimateCatchmentCustomers(store);
   let sharedFraction = 0;
   for (const other of allStores) {
@@ -82,17 +82,23 @@ export function effectivePopulation(store, allStores = [store]) {
     // Overlapped residents split their shopping between the two stores.
     sharedFraction += overlap * 0.5;
   }
+  for (const competitor of competitors) {
+    const overlap = circleOverlapFraction(store.catchmentRadiusM, competitor.catchmentRadiusM, distanceM(store, competitor));
+    const priceAdvantage = Math.max(0.7, Math.min(1.3, store.priceLevel / competitor.priceLevel));
+    const promoBoost = contextDay && competitor.promoUntilDay >= contextDay ? 0.15 : 0;
+    sharedFraction += overlap * (competitor.strength + promoBoost) * priceAdvantage;
+  }
   return Math.round(population * Math.max(0.15, 1 - Math.min(0.85, sharedFraction)));
 }
 
-export function simulateStoreDay(store, allStores = [store]) {
+export function simulateStoreDay(store, allStores = [store], context = {}) {
   ensureInventory(store);
   const format = STORE_FORMATS[store.formatId];
   const assortment = assortmentFor(store);
-  const potential = effectivePopulation(store, allStores);
+  const potential = effectivePopulation(store, allStores, context.competitors || [], context.day || 0);
   const priceFactor = Math.pow(store.priceLevel, -3.2);
   const reputationFactor = 0.8 + (store.reputation ?? 55) / 250;
-  const desiredVisitors = potential * 0.028 * priceFactor * assortment.demand * reputationFactor;
+  const desiredVisitors = potential * 0.028 * priceFactor * assortment.demand * reputationFactor * (context.localCompetitionFactor || 1);
   const capacity = Math.min(format.capacityCustomersPerDay, store.staff * 170, store.checkouts * 300);
   const visitors = Math.max(0, Math.min(desiredVisitors, capacity) * stockAvailability(store));
   const unserved = Math.max(0, desiredVisitors - visitors);
@@ -175,7 +181,12 @@ export function simulateSlice(state, dtDays) {
     ensureInventory(store);
     processDeliveries(state, store);
     const format = STORE_FORMATS[store.formatId];
-    const forecast = simulateStoreDay(store, state.stores);
+    const forecast = simulateStoreDay(store, state.stores, {
+      competitors: state.competitors || [],
+      day: state.day,
+      localCompetitionFactor: state.localCompetition && state.day <= state.localCompetition.untilDay
+        ? state.localCompetition.factor : 1
+    });
     let visitors = forecast.visitors * dtDays;
     let items = visitors * format.itemsPerBasket;
     let scale = 1;

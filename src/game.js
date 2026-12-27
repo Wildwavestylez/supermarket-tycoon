@@ -3,19 +3,21 @@ import { createMap, drawStore } from "./map.js";
 import { createStore, STORE_FORMATS } from "./stores.js";
 import { advanceDay, ASSORTMENTS, CATEGORIES, ensureInventory, finishDay as finishEconomyDay, effectivePopulation, orderGoods, pendingUnits, simulateSlice, simulateStoreDay, stockTotal } from "./economy.js";
 import { fetchCatchmentPopulation } from "./population.js";
+import { advanceCompetition, ensureCompetition } from "./competitors.js";
 
 let state = loadState();
 let speed = 0;
 let candidate = null;
 let candidateLayer = null;
 let placingStore = false;
+let competitorLayer = null;
 state.dayProgress = state.dayProgress || 0;
 const drawnStores = new Map();
 const els = Object.fromEntries([
   "cash", "day", "storeCount", "customers", "status", "cityForm", "cityInput",
   "resetButton", "storeControls", "priceInput", "priceLabel", "assortmentInput",
   "staffLabel", "checkoutLabel", "staffMinus", "staffPlus", "checkoutMinus",
-  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report", "inventory", "orderButton", "autoOrderInput", "deliveryStatus", "openStoreButton", "storeList", "newStoreButton"
+  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report", "inventory", "orderButton", "autoOrderInput", "deliveryStatus", "openStoreButton", "storeList", "newStoreButton", "messages"
 ].map(id => [id, document.getElementById(id)]));
 
 const map = createMap(placeFirstStore);
@@ -40,10 +42,17 @@ function render() {
   els.day.textContent = state.day.toLocaleString("cs-CZ");
   els.storeCount.textContent = state.stores.length.toLocaleString("cs-CZ");
   els.customers.textContent = store
-    ? simulateStoreDay(store, state.stores).visitors.toLocaleString("cs-CZ")
+    ? simulateStoreDay(store, state.stores, { competitors: state.competitors || [], day: state.day, localCompetitionFactor: state.localCompetition && state.day <= state.localCompetition.untilDay ? state.localCompetition.factor : 1 }).visitors.toLocaleString("cs-CZ")
     : "—";
   els.storeControls.hidden = !store;
   els.newStoreButton.hidden = !state.stores.length;
+  els.messages.innerHTML = (state.messages || []).map(message => `<div>${message}</div>`).join("");
+  if (competitorLayer) competitorLayer.remove();
+  competitorLayer = L.layerGroup((state.competitors || []).flatMap(competitor => [
+    L.circleMarker([competitor.lat, competitor.lon], { radius: 9, color: "#b42318", fillColor: "#f04438", fillOpacity: 0.85 })
+      .bindPopup(`<b>⚔️ ${competitor.name}</b><br>Ceny: ${Math.round(competitor.priceLevel * 100)} %`),
+    L.circle([competitor.lat, competitor.lon], { radius: competitor.catchmentRadiusM, color: "#b42318", weight: 1, fillOpacity: 0.05 })
+  ])).addTo(map);
   els.storeList.innerHTML = state.stores.map((item, index) => {
     const itemFormat = STORE_FORMATS[item.formatId];
     const selected = store && item.id === store.id;
@@ -162,6 +171,7 @@ els.openStoreButton.addEventListener("click", () => {
   state.stores.push(store);
   state.selectedStoreId = store.id;
   placingStore = false;
+  ensureCompetition(state);
   candidate = null;
   if (candidateLayer) candidateLayer.remove();
   els.openStoreButton.hidden = true;
@@ -205,6 +215,7 @@ els.checkoutMinus.addEventListener("click", () => updateStore(store => { store.c
 els.checkoutPlus.addEventListener("click", () => updateStore(store => { store.checkouts = Math.min(20, store.checkouts + 1); }));
 function finishDay() {
   advanceDay(state);
+  advanceCompetition(state);
   state.dayProgress = 0;
   saveState(state);
   render();
@@ -223,6 +234,7 @@ setInterval(() => {
     simulateSlice(state, 1 - state.dayProgress);
     state.dayProgress = 1;
     finishEconomyDay(state);
+    advanceCompetition(state);
   } else {
     state.dayProgress += dt;
     simulateSlice(state, dt);
@@ -245,6 +257,7 @@ els.upgradeButton.addEventListener("click", () => {
     drawn.catchment.setRadius(next.catchmentRadiusM);
     drawn.marker.setPopupContent(`<b>🛒 ${next.name}</b><br>Spádová oblast: ${next.catchmentRadiusM} m`);
   }
+  ensureCompetition(state);
   saveState(state);
   render();
   refreshStorePopulation(store);
