@@ -1,10 +1,10 @@
-import { clearState, loadState, saveState } from "./save.js?v=20261227-balance1";
-import { createMap, drawStore } from "./map.js?v=20261227-balance1";
-import { createStore, STORE_FORMATS } from "./stores.js?v=20261227-balance1";
-import { advanceDay, ASSORTMENTS, CATEGORIES, ensureInventory, finishDay as finishEconomyDay, effectivePopulation, orderGoods, pendingUnits, simulateSlice, simulateStoreDay, stockTotal } from "./economy.js?v=20261227-balance1";
-import { fetchCatchmentPopulation } from "./population.js?v=20261227-balance1";
-import { advanceCompetition, ensureCompetition } from "./competitors.js?v=20261227-balance1";
-import { buyTruck, CARGO_PRESETS, createWarehouse, dispatchTruck, ensureLogistics, orderToWarehouse, processLogistics, TRUCK_COST, WAREHOUSE_COST, warehouseStock } from "./logistics.js?v=20261227-balance1";
+import { clearState, loadState, saveState } from "./save.js?v=20261227-growth1";
+import { createMap, drawStore } from "./map.js?v=20261227-growth1";
+import { createStore, STORE_FORMATS } from "./stores.js?v=20261227-growth1";
+import { advanceDay, ASSORTMENTS, CATEGORIES, ensureInventory, finishDay as finishEconomyDay, effectivePopulation, orderGoods, pendingUnits, simulateSlice, simulateStoreDay, stockTotal } from "./economy.js?v=20261227-growth1";
+import { fetchCatchmentPopulation } from "./population.js?v=20261227-growth1";
+import { advanceCompetition, ensureCompetition } from "./competitors.js?v=20261227-growth1";
+import { buyTruck, CARGO_PRESETS, createWarehouse, dispatchTruck, ensureLogistics, orderToWarehouse, processLogistics, TRUCK_COST, WAREHOUSE_COST, warehouseStock } from "./logistics.js?v=20261227-growth1";
 
 let state = loadState();
 let speed = 0;
@@ -18,7 +18,7 @@ state.dayProgress = state.dayProgress || 0;
 const drawnStores = new Map();
 const els = Object.fromEntries([
   "cash", "day", "storeCount", "customers", "status", "cityForm", "cityInput",
-  "resetButton", "storeControls", "priceInput", "priceLabel", "assortmentInput",
+  "resetButton", "storeControls", "priceInput", "priceLabel", "assortmentInput", "marketingInput", "marketingLabel", "awarenessLabel", "awarenessProgress",
   "staffLabel", "checkoutLabel", "staffMinus", "staffPlus", "checkoutMinus",
   "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report", "inventory", "orderButton", "autoOrderInput", "deliveryStatus", "openStoreButton", "storeList", "newStoreButton", "messages", "hamburgerButton", "menuNav", "formatLabel", "formatInput", "logisticsStatus", "buildWarehouseButton", "buyTruckButton", "orderWarehouseButton", "dispatchStoreInput", "cargoInput", "dispatchButton", "autoDispatchInput", "truckStatus"
 ].map(id => [id, document.getElementById(id)]));
@@ -123,6 +123,10 @@ function render() {
   els.priceInput.value = Math.round(store.priceLevel * 100);
   els.priceLabel.textContent = `${Math.round(store.priceLevel * 100)} %`;
   els.assortmentInput.value = store.assortmentLevel;
+  els.marketingInput.value = store.marketingDaily || 0;
+  els.marketingLabel.textContent = money(store.marketingDaily || 0);
+  els.awarenessLabel.textContent = `${Math.round((store.awareness ?? 0.7) * 100)} %`;
+  els.awarenessProgress.value = store.awareness ?? 0.7;
   els.staffLabel.textContent = store.staff;
   els.checkoutLabel.textContent = store.checkouts;
   els.upgradeButton.disabled = !format.nextFormatId || state.cash < format.upgradeCost;
@@ -305,6 +309,9 @@ els.priceInput.addEventListener("input", () => updateStore(store => {
 }));
 els.assortmentInput.addEventListener("change", () => updateStore(store => {
   store.assortmentLevel = Number(els.assortmentInput.value);
+}));
+els.marketingInput.addEventListener("input", () => updateStore(store => {
+  store.marketingDaily = Number(els.marketingInput.value);
 }));
 els.staffMinus.addEventListener("click", () => updateStore(store => { store.staff = Math.max(1, store.staff - 1); }));
 els.staffPlus.addEventListener("click", () => updateStore(store => { store.staff = Math.min(30, store.staff + 1); }));

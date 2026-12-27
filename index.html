@@ -91,6 +91,11 @@
           <input id="priceInput" type="range" min="80" max="130" step="1" value="100">
         </label>
         <label>Sortiment <select id="assortmentInput"></select></label>
+        <label>Marketing denně: <span id="marketingLabel">0 Kč</span>
+          <input id="marketingInput" type="range" min="0" max="5000" step="250" value="0">
+        </label>
+        <div class="row"><span>Povědomí o obchodu</span><b id="awarenessLabel">60 %</b></div>
+        <progress id="awarenessProgress" max="1" value="0.6" style="width:100%"></progress>
         <div class="row"><span>Zaměstnanci: <b id="staffLabel">2</b></span><span class="buttons"><button class="secondary small" id="staffMinus" type="button">−</button><button class="secondary small" id="staffPlus" type="button">+</button></span></div>
         <div class="row"><span>Pokladny: <b id="checkoutLabel">1</b></span><span class="buttons"><button class="secondary small" id="checkoutMinus" type="button">−</button><button class="secondary small" id="checkoutPlus" type="button">+</button></span></div>
         <div class="row"><button id="nextDayButton" type="button">Další den ▶</button><span class="buttons"><button class="secondary small speedButton" data-speed="0" type="button">⏸</button><button class="secondary small speedButton" data-speed="1" type="button">1×</button><button class="secondary small speedButton" data-speed="4" type="button">4×</button><button class="secondary small speedButton" data-speed="16" type="button">16×</button></span></div>
@@ -126,6 +131,6 @@
     <section id="map" aria-label="Mapa"></section>
   </main>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script type="module" src="./src/game.js?v=20261227-balance1"></script>
+  <script type="module" src="./src/game.js?v=20261227-growth1"></script>
 </body>
 </html>

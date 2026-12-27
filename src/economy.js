@@ -1,5 +1,5 @@
-import { STORE_FORMATS } from "./stores.js?v=20261227-balance1";
-import { estimateCatchmentCustomers } from "./population.js?v=20261227-balance1";
+import { STORE_FORMATS } from "./stores.js?v=20261227-growth1";
+import { estimateCatchmentCustomers } from "./population.js?v=20261227-growth1";
 
 export const ASSORTMENTS = [
   { level: 1, name: "Základní potraviny", demand: 0.9, basket: 0.95, dailyCost: 350 },
@@ -103,7 +103,7 @@ export function simulateStoreDay(store, allStores = [store], context = {}) {
   const formatDemand = { cornerShop: 1, smallSupermarket: 1.3, supermarket: 1.7, hypermarket: 2.2 }[store.formatId] || 1;
   // Small places give one shop a larger share of residents; big cities have
   // more alternatives, so demand grows with the square root of population.
-  const desiredVisitors = 2.2 * Math.sqrt(Math.max(0, potential)) * formatDemand * priceFactor * assortment.demand * reputationFactor * (context.localCompetitionFactor || 1);
+  const desiredVisitors = 2.2 * Math.sqrt(Math.max(0, potential)) * formatDemand * priceFactor * assortment.demand * reputationFactor * (store.awareness ?? 0.7) * (context.localCompetitionFactor || 1);
   const capacity = Math.min(format.capacityCustomersPerDay, store.staff * 100, store.checkouts * 200);
   const visitors = Math.max(0, Math.min(desiredVisitors, capacity) * stockAvailability(store));
   const unserved = Math.max(0, desiredVisitors - visitors);
@@ -231,13 +231,17 @@ export function finishDay(state) {
     const format = STORE_FORMATS[store.formatId];
     const assortment = assortmentFor(store);
     operatingCosts += format.dailyRent + store.staff * 1300 + format.dailyUtilities +
-      assortment.dailyCost + accum.revenue * 0.015;
+      assortment.dailyCost + (store.marketingDaily || 0) + accum.revenue * 0.015 / Math.max(1, state.stores.length);
     let reputationDelta = 0;
     if (store.priceLevel < 0.95) reputationDelta += 0.5;
     if (store.priceLevel > 1.12) reputationDelta -= 0.7;
     if (accum.stockoutSlices > 0.15) reputationDelta -= 0.8;
     if (assortment.level >= 3) reputationDelta += 0.25;
     store.reputation = Math.max(0, Math.min(100, (store.reputation ?? 55) + reputationDelta));
+    const awareness = store.awareness ?? 0.7;
+    const growthRate = 0.085 + (store.marketingDaily || 0) / 60000 + store.reputation / 4000 +
+      (store.priceLevel < 0.98 ? 0.015 : 0) + (assortment.level - 1) * 0.006;
+    store.awareness = Math.min(1, awareness + (1 - awareness) * growthRate);
   }
   operatingCosts += (state.warehouses || []).length * 3500 + (state.trucks || []).length * 800;
   state.cash -= operatingCosts;
