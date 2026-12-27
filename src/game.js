@@ -1,20 +1,21 @@
 import { clearState, loadState, saveState } from "./save.js";
 import { createMap, drawStore } from "./map.js";
 import { createStore, STORE_FORMATS } from "./stores.js";
-import { advanceDay, ASSORTMENTS, CATEGORIES, ensureInventory, finishDay as finishEconomyDay, orderGoods, pendingUnits, simulateSlice, simulateStoreDay, stockTotal } from "./economy.js";
+import { advanceDay, ASSORTMENTS, CATEGORIES, ensureInventory, finishDay as finishEconomyDay, effectivePopulation, orderGoods, pendingUnits, simulateSlice, simulateStoreDay, stockTotal } from "./economy.js";
 import { fetchCatchmentPopulation } from "./population.js";
 
 let state = loadState();
 let speed = 0;
 let candidate = null;
 let candidateLayer = null;
+let placingStore = false;
 state.dayProgress = state.dayProgress || 0;
 const drawnStores = new Map();
 const els = Object.fromEntries([
   "cash", "day", "storeCount", "customers", "status", "cityForm", "cityInput",
   "resetButton", "storeControls", "priceInput", "priceLabel", "assortmentInput",
   "staffLabel", "checkoutLabel", "staffMinus", "staffPlus", "checkoutMinus",
-  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report", "inventory", "orderButton", "autoOrderInput", "deliveryStatus", "openStoreButton"
+  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report", "inventory", "orderButton", "autoOrderInput", "deliveryStatus", "openStoreButton", "storeList", "newStoreButton"
 ].map(id => [id, document.getElementById(id)]));
 
 const map = createMap(placeFirstStore);
@@ -30,7 +31,7 @@ function money(value) {
 }
 
 function currentStore() {
-  return state.stores[0] || null;
+  return state.stores.find(store => store.id === state.selectedStoreId) || state.stores[0] || null;
 }
 
 function render() {
@@ -39,15 +40,38 @@ function render() {
   els.day.textContent = state.day.toLocaleString("cs-CZ");
   els.storeCount.textContent = state.stores.length.toLocaleString("cs-CZ");
   els.customers.textContent = store
-    ? simulateStoreDay(store).visitors.toLocaleString("cs-CZ")
+    ? simulateStoreDay(store, state.stores).visitors.toLocaleString("cs-CZ")
     : "—";
   els.storeControls.hidden = !store;
+  els.newStoreButton.hidden = !state.stores.length;
+  els.storeList.innerHTML = state.stores.map((item, index) => {
+    const itemFormat = STORE_FORMATS[item.formatId];
+    const selected = store && item.id === store.id;
+    return `<button class="${selected ? "" : "secondary"} small" data-store-id="${item.id}" type="button" style="margin:0 6px 6px 0">${index + 1}. ${itemFormat.name}</button>`;
+  }).join("");
+  for (const button of els.storeList.querySelectorAll("[data-store-id]")) {
+    button.addEventListener("click", () => {
+      state.selectedStoreId = button.dataset.storeId;
+      const selected = currentStore();
+      if (selected) map.setView([selected.lat, selected.lon], Math.max(map.getZoom(), 14));
+      saveState(state);
+      render();
+    });
+  }
   const hour = 6 + 16 * state.dayProgress;
   els.clockLabel.textContent = `${String(Math.floor(hour)).padStart(2, "0")}:${String(Math.floor((hour % 1) * 60)).padStart(2, "0")}`;
   els.dayProgress.value = state.dayProgress;
   els.speedLabel.textContent = speed === 0 ? "pauza" : `${speed}× · den ≈ ${Math.round(60 / speed)} s`;
   for (const item of state.stores) {
-    if (!drawnStores.has(item.id)) drawnStores.set(item.id, drawStore(map, item));
+    if (!drawnStores.has(item.id)) {
+      const drawn = drawStore(map, item);
+      drawn.marker.on("click", () => {
+        state.selectedStoreId = item.id;
+        saveState(state);
+        render();
+      });
+      drawnStores.set(item.id, drawn);
+    }
   }
   if (!store) return;
 
@@ -93,7 +117,7 @@ function updateStore(change) {
 }
 
 async function placeFirstStore(latlng) {
-  if (state.stores.length) return;
+  if (state.stores.length && !placingStore) return;
   candidate = { lat: latlng.lat, lon: latlng.lng, population: null };
   if (candidateLayer) candidateLayer.remove();
   candidateLayer = L.layerGroup([
@@ -105,7 +129,9 @@ async function placeFirstStore(latlng) {
   try {
     const result = await fetchCatchmentPopulation(candidate.lat, candidate.lon, STORE_FORMATS.cornerShop.catchmentRadiusM);
     candidate.population = result.population;
-    els.status.textContent = `Tady žije ve spádové oblasti asi ${result.population.toLocaleString("cs-CZ")} obyvatel. Klikni jinam pro jiné místo, nebo obchod otevři.`;
+    const tempStore = { ...createStore("cornerShop", candidate.lat, candidate.lon), catchmentPopulation: result.population };
+    const effective = effectivePopulation(tempStore, [...state.stores, tempStore]);
+    els.status.textContent = `Tady žije ve spádové oblasti asi ${result.population.toLocaleString("cs-CZ")} obyvatel${effective < result.population ? `, po překryvu s tvými obchody efektivně ${effective.toLocaleString("cs-CZ")}` : ""}. Klikni jinam pro jiné místo, nebo obchod otevři.`;
   } catch (error) {
     els.status.textContent = `Populaci se nepodařilo načíst (${error.message}). Můžeš obchod otevřít s odhadem, nebo kliknout jinam.`;
   }
@@ -124,7 +150,7 @@ async function refreshStorePopulation(store) {
 }
 
 els.openStoreButton.addEventListener("click", () => {
-  if (!candidate || state.stores.length) return;
+  if (!candidate) return;
   const format = STORE_FORMATS.cornerShop;
   if (state.cash < format.openingCost) {
     els.status.textContent = "Nemáš dost hotovosti na otevření obchůdku.";
@@ -134,12 +160,18 @@ els.openStoreButton.addEventListener("click", () => {
   const store = createStore("cornerShop", candidate.lat, candidate.lon);
   store.catchmentPopulation = candidate.population;
   state.stores.push(store);
+  state.selectedStoreId = store.id;
+  placingStore = false;
   candidate = null;
   if (candidateLayer) candidateLayer.remove();
   els.openStoreButton.hidden = true;
   saveState(state);
   render();
   if (!Number.isFinite(store.catchmentPopulation)) refreshStorePopulation(store);
+});
+els.newStoreButton.addEventListener("click", () => {
+  placingStore = true;
+  els.status.textContent = "Klikni na mapu, kam chceš umístit novou prodejnu. Uvidíš populaci spádové oblasti před otevřením.";
 });
 els.cityForm.addEventListener("submit", async event => {
   event.preventDefault();

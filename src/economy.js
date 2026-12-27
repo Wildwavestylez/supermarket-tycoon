@@ -58,11 +58,38 @@ function stockAvailability(store) {
   return Math.max(0.05, weighted);
 }
 
-export function simulateStoreDay(store) {
+function distanceM(a, b) {
+  const lat = (a.lat - b.lat) * 111320;
+  const lon = (a.lon - b.lon) * 111320 * Math.cos(a.lat * Math.PI / 180);
+  return Math.hypot(lat, lon);
+}
+
+function circleOverlapFraction(r1, r2, d) {
+  if (d >= r1 + r2) return 0;
+  if (d <= Math.abs(r1 - r2)) return Math.min(1, (Math.min(r1, r2) / r1) ** 2);
+  const a1 = r1 * r1 * Math.acos((d * d + r1 * r1 - r2 * r2) / (2 * d * r1));
+  const a2 = r2 * r2 * Math.acos((d * d + r2 * r2 - r1 * r1) / (2 * d * r2));
+  const a3 = 0.5 * Math.sqrt(Math.max(0, (-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2)));
+  return Math.max(0, Math.min(1, (a1 + a2 - a3) / (Math.PI * r1 * r1)));
+}
+
+export function effectivePopulation(store, allStores = [store]) {
+  const population = estimateCatchmentCustomers(store);
+  let sharedFraction = 0;
+  for (const other of allStores) {
+    if (other === store || other.id === store.id) continue;
+    const overlap = circleOverlapFraction(store.catchmentRadiusM, other.catchmentRadiusM, distanceM(store, other));
+    // Overlapped residents split their shopping between the two stores.
+    sharedFraction += overlap * 0.5;
+  }
+  return Math.round(population * Math.max(0.15, 1 - Math.min(0.85, sharedFraction)));
+}
+
+export function simulateStoreDay(store, allStores = [store]) {
   ensureInventory(store);
   const format = STORE_FORMATS[store.formatId];
   const assortment = assortmentFor(store);
-  const potential = estimateCatchmentCustomers(store);
+  const potential = effectivePopulation(store, allStores);
   const priceFactor = Math.pow(store.priceLevel, -3.2);
   const reputationFactor = 0.8 + (store.reputation ?? 55) / 250;
   const desiredVisitors = potential * 0.028 * priceFactor * assortment.demand * reputationFactor;
@@ -148,7 +175,7 @@ export function simulateSlice(state, dtDays) {
     ensureInventory(store);
     processDeliveries(state, store);
     const format = STORE_FORMATS[store.formatId];
-    const forecast = simulateStoreDay(store);
+    const forecast = simulateStoreDay(store, state.stores);
     let visitors = forecast.visitors * dtDays;
     let items = visitors * format.itemsPerBasket;
     let scale = 1;
