@@ -8,38 +8,71 @@ export const ASSORTMENTS = [
   { level: 4, name: "Plný supermarket", demand: 1.32, basket: 1.35, dailyCost: 3400 }
 ];
 
+export const CATEGORIES = {
+  basic: { name: "Základní", share: 0.55, spoilagePerDay: 0.003, minAssortment: 1 },
+  fresh: { name: "Čerstvé", share: 0.30, spoilagePerDay: 0.025, minAssortment: 1 },
+  household: { name: "Domácnost", share: 0.10, spoilagePerDay: 0.001, minAssortment: 3 },
+  premium: { name: "Prémiové", share: 0.05, spoilagePerDay: 0.005, minAssortment: 4 }
+};
+
+export const UNIT_COST = 20;
+export const DELIVERY_FEE = 900;
+export const DELIVERY_LEAD_DAYS = 0.35;
+
 export function assortmentFor(store) {
   return ASSORTMENTS.find(item => item.level === store.assortmentLevel) || ASSORTMENTS[0];
 }
 
+export function ensureInventory(store) {
+  store.inventory ||= { basic: 900, fresh: 300, household: 0, premium: 0 };
+  for (const id of Object.keys(CATEGORIES)) store.inventory[id] ||= 0;
+  store.pendingDeliveries ||= [];
+  if (store.autoOrder === undefined) store.autoOrder = true;
+  return store;
+}
+
+export function activeCategories(store) {
+  const active = Object.entries(CATEGORIES)
+    .filter(([, category]) => store.assortmentLevel >= category.minAssortment);
+  const totalShare = active.reduce((sum, [, category]) => sum + category.share, 0);
+  return active.map(([id, category]) => ({ id, ...category, share: category.share / totalShare }));
+}
+
+export function stockTotal(store) {
+  ensureInventory(store);
+  return Object.values(store.inventory).reduce((sum, units) => sum + units, 0);
+}
+
+export function pendingUnits(store) {
+  ensureInventory(store);
+  return store.pendingDeliveries.reduce((sum, delivery) => sum + delivery.units, 0);
+}
+
+function stockAvailability(store) {
+  const format = STORE_FORMATS[store.formatId];
+  let weighted = 0;
+  for (const category of activeCategories(store)) {
+    const healthyStock = format.inventoryCapacity * category.share * 0.25;
+    weighted += category.share * Math.min(1, store.inventory[category.id] / Math.max(1, healthyStock));
+  }
+  return Math.max(0.05, weighted);
+}
+
 export function simulateStoreDay(store) {
+  ensureInventory(store);
   const format = STORE_FORMATS[store.formatId];
   const assortment = assortmentFor(store);
   const potential = estimateCatchmentCustomers(store);
   const priceFactor = Math.pow(store.priceLevel, -3.2);
   const reputationFactor = 0.8 + (store.reputation ?? 55) / 250;
   const desiredVisitors = potential * 0.10 * priceFactor * assortment.demand * reputationFactor;
-  const capacity = Math.min(
-    format.capacityCustomersPerDay,
-    store.staff * 170,
-    store.checkouts * 300
-  );
-  const visitors = Math.max(0, Math.min(desiredVisitors, capacity));
+  const capacity = Math.min(format.capacityCustomersPerDay, store.staff * 170, store.checkouts * 300);
+  const visitors = Math.max(0, Math.min(desiredVisitors, capacity) * stockAvailability(store));
   const unserved = Math.max(0, desiredVisitors - visitors);
   const basket = format.averageBasket * assortment.basket;
   const revenue = visitors * basket * store.priceLevel;
-  const goodsCost = visitors * basket * 0.68;
-  const wages = store.staff * 1600;
-  const waste = revenue * 0.015;
-  const operatingCosts = format.dailyRent + wages + format.dailyUtilities + assortment.dailyCost + waste;
-  const profit = revenue - goodsCost - operatingCosts;
-
-  let reputationDelta = 0;
-  if (store.priceLevel < 0.95) reputationDelta += 0.5;
-  if (store.priceLevel > 1.12) reputationDelta -= 0.7;
-  if (unserved > visitors * 0.15) reputationDelta -= 0.8;
-  if (assortment.level >= 3) reputationDelta += 0.25;
-
+  const goodsCost = visitors * format.itemsPerBasket * UNIT_COST;
+  const operatingCosts = format.dailyRent + store.staff * 1600 + format.dailyUtilities + assortment.dailyCost + revenue * 0.015;
   return {
     potential: Math.round(potential),
     desiredVisitors: Math.round(desiredVisitors),
@@ -50,27 +83,142 @@ export function simulateStoreDay(store) {
     revenue,
     goodsCost,
     operatingCosts,
-    profit,
-    reputationDelta
+    profit: revenue - goodsCost - operatingCosts,
+    stockAvailability: stockAvailability(store)
   };
 }
 
-export function advanceDay(state) {
-  const reports = state.stores.map(store => {
-    const report = simulateStoreDay(store);
-    store.reputation = Math.max(0, Math.min(100, (store.reputation ?? 55) + report.reputationDelta));
-    store.lastReport = report;
-    return report;
+export function orderGoods(state, store, manual = false) {
+  ensureInventory(store);
+  const format = STORE_FORMATS[store.formatId];
+  const target = format.inventoryCapacity * 0.85;
+  let units = Math.floor(target - stockTotal(store) - pendingUnits(store));
+  if (units < 100) return null;
+  const affordable = Math.floor((state.cash - DELIVERY_FEE) / UNIT_COST);
+  units = Math.min(units, affordable);
+  if (units < 100) return null;
+  const cost = units * UNIT_COST + DELIVERY_FEE;
+  const distribution = {};
+  for (const category of activeCategories(store)) distribution[category.id] = Math.round(units * category.share);
+  const delivery = {
+    units,
+    cost,
+    distribution,
+    eta: state.day + (state.dayProgress || 0) + DELIVERY_LEAD_DAYS,
+    manual
+  };
+  state.cash -= cost;
+  store.pendingDeliveries.push(delivery);
+  return delivery;
+}
+
+function processDeliveries(state, store) {
+  const now = state.day + (state.dayProgress || 0);
+  const arrived = [];
+  store.pendingDeliveries = store.pendingDeliveries.filter(delivery => {
+    if (delivery.eta > now) return true;
+    arrived.push(delivery);
+    return false;
   });
-  const totals = reports.reduce((sum, report) => ({
-    visitors: sum.visitors + report.visitors,
-    revenue: sum.revenue + report.revenue,
-    goodsCost: sum.goodsCost + report.goodsCost,
-    operatingCosts: sum.operatingCosts + report.operatingCosts,
-    profit: sum.profit + report.profit
-  }), { visitors: 0, revenue: 0, goodsCost: 0, operatingCosts: 0, profit: 0 });
-  state.cash += totals.profit;
+  for (const delivery of arrived) {
+    for (const [id, units] of Object.entries(delivery.distribution)) {
+      store.inventory[id] += units;
+    }
+    const format = STORE_FORMATS[store.formatId];
+    let excess = stockTotal(store) - format.inventoryCapacity;
+    for (const id of Object.keys(CATEGORIES)) {
+      if (excess <= 0) break;
+      const removed = Math.min(store.inventory[id], excess);
+      store.inventory[id] -= removed;
+      excess -= removed;
+    }
+  }
+  return arrived;
+}
+
+function ensureAccumulator(state) {
+  state.dayAccum ||= { visitors: 0, revenue: 0, unitsSold: 0, stockoutSlices: 0 };
+  return state.dayAccum;
+}
+
+export function simulateSlice(state, dtDays) {
+  if (dtDays <= 0) return;
+  const accum = ensureAccumulator(state);
+  for (const store of state.stores) {
+    ensureInventory(store);
+    processDeliveries(state, store);
+    const format = STORE_FORMATS[store.formatId];
+    const forecast = simulateStoreDay(store);
+    let visitors = forecast.visitors * dtDays;
+    let items = visitors * format.itemsPerBasket;
+    let scale = 1;
+    for (const category of activeCategories(store)) {
+      const needed = items * category.share;
+      if (needed > 0) scale = Math.min(scale, store.inventory[category.id] / needed);
+    }
+    scale = Math.max(0, Math.min(1, scale));
+    if (scale < 0.98) accum.stockoutSlices += dtDays;
+    visitors *= scale;
+    items *= scale;
+    for (const category of activeCategories(store)) {
+      store.inventory[category.id] = Math.max(0, store.inventory[category.id] - items * category.share);
+    }
+    for (const [id, category] of Object.entries(CATEGORIES)) {
+      store.inventory[id] *= Math.max(0, 1 - category.spoilagePerDay * dtDays);
+    }
+    const revenue = forecast.revenue * dtDays * scale;
+    state.cash += revenue;
+    accum.visitors += visitors;
+    accum.revenue += revenue;
+    accum.unitsSold += items;
+
+    if (store.autoOrder && !store.pendingDeliveries.length &&
+        stockTotal(store) < format.inventoryCapacity * 0.35) {
+      orderGoods(state, store);
+    }
+    processDeliveries(state, store);
+  }
+}
+
+export function finishDay(state) {
+  const accum = ensureAccumulator(state);
+  let operatingCosts = 0;
+  for (const store of state.stores) {
+    ensureInventory(store);
+    const format = STORE_FORMATS[store.formatId];
+    const assortment = assortmentFor(store);
+    operatingCosts += format.dailyRent + store.staff * 1600 + format.dailyUtilities +
+      assortment.dailyCost + accum.revenue * 0.015;
+    let reputationDelta = 0;
+    if (store.priceLevel < 0.95) reputationDelta += 0.5;
+    if (store.priceLevel > 1.12) reputationDelta -= 0.7;
+    if (accum.stockoutSlices > 0.15) reputationDelta -= 0.8;
+    if (assortment.level >= 3) reputationDelta += 0.25;
+    store.reputation = Math.max(0, Math.min(100, (store.reputation ?? 55) + reputationDelta));
+  }
+  state.cash -= operatingCosts;
+  const goodsCost = accum.unitsSold * UNIT_COST;
+  const report = {
+    visitors: Math.round(accum.visitors),
+    revenue: accum.revenue,
+    goodsCost,
+    operatingCosts,
+    profit: accum.revenue - goodsCost - operatingCosts,
+    unitsSold: Math.round(accum.unitsSold),
+    capacity: state.stores.reduce((sum, store) => sum + Math.min(
+      STORE_FORMATS[store.formatId].capacityCustomersPerDay, store.staff * 170, store.checkouts * 300), 0),
+    unserved: Math.round(accum.stockoutSlices * 100)
+  };
+  for (const store of state.stores) store.lastReport = report;
+  state.lastDay = report;
   state.day += 1;
-  state.lastDay = totals;
-  return totals;
+  state.dayProgress = 0;
+  state.dayAccum = { visitors: 0, revenue: 0, unitsSold: 0, stockoutSlices: 0 };
+  return report;
+}
+
+export function advanceDay(state) {
+  simulateSlice(state, Math.max(0, 1 - (state.dayProgress || 0)));
+  state.dayProgress = 1;
+  return finishDay(state);
 }

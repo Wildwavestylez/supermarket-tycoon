@@ -64,6 +64,9 @@
         <div class="row"><span>Čas: <b id="clockLabel">06:00</b></span><span id="speedLabel">pauza</span></div>
         <progress id="dayProgress" max="1" value="0" style="width:100%"></progress>
         <button class="secondary" id="upgradeButton" type="button">Upgrade prodejny</button>
+        <div id="inventory"></div>
+        <div class="row"><button id="orderButton" type="button">Objednat zboží</button><label style="display:flex;gap:6px;align-items:center;font-weight:400"><input id="autoOrderInput" type="checkbox" checked> auto-objednávky</label></div>
+        <div id="deliveryStatus" class="muted"></div>
         <div id="report">Zatím žádný uzavřený den.</div>
       </section>
       <p><button class="secondary" id="resetButton" type="button">Resetovat hru</button></p>

@@ -1,7 +1,7 @@
 import { clearState, loadState, saveState } from "./save.js";
 import { createMap, drawStore } from "./map.js";
 import { createStore, STORE_FORMATS } from "./stores.js";
-import { advanceDay, ASSORTMENTS, simulateStoreDay } from "./economy.js";
+import { advanceDay, ASSORTMENTS, CATEGORIES, ensureInventory, finishDay as finishEconomyDay, orderGoods, pendingUnits, simulateSlice, simulateStoreDay, stockTotal } from "./economy.js";
 
 let state = loadState();
 let speed = 0;
@@ -11,7 +11,7 @@ const els = Object.fromEntries([
   "cash", "day", "storeCount", "customers", "status", "cityForm", "cityInput",
   "resetButton", "storeControls", "priceInput", "priceLabel", "assortmentInput",
   "staffLabel", "checkoutLabel", "staffMinus", "staffPlus", "checkoutMinus",
-  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report"
+  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report", "inventory", "orderButton", "autoOrderInput", "deliveryStatus"
 ].map(id => [id, document.getElementById(id)]));
 
 const map = createMap(placeFirstStore);
@@ -60,6 +60,21 @@ function render() {
     ? `Upgrade: ${STORE_FORMATS[format.nextFormatId].name} (${money(format.upgradeCost)})`
     : "Maximální formát";
 
+  ensureInventory(store);
+  els.autoOrderInput.checked = store.autoOrder;
+  els.inventory.innerHTML = `<b>Zásoby: ${Math.round(stockTotal(store)).toLocaleString("cs-CZ")} / ${format.inventoryCapacity.toLocaleString("cs-CZ")} ks</b>` +
+    Object.entries(CATEGORIES).map(([id, category]) => {
+      const units = Math.round(store.inventory[id]);
+      const pct = Math.min(100, units / format.inventoryCapacity * 100);
+      return `<div class="row"><span>${category.name}</span><span>${units.toLocaleString("cs-CZ")} ks</span></div><progress max="100" value="${pct}" style="width:100%"></progress>`;
+    }).join("");
+  if (store.pendingDeliveries.length) {
+    const delivery = store.pendingDeliveries[0];
+    const hours = Math.max(0, (delivery.eta - state.day - state.dayProgress) * 16);
+    els.deliveryStatus.textContent = `🚚 Kamion veze ${delivery.units.toLocaleString("cs-CZ")} ks, příjezd za ${hours.toFixed(1)} herní hodiny.`;
+  } else {
+    els.deliveryStatus.textContent = pendingUnits(store) ? "" : "Žádná dodávka na cestě.";
+  }
   const report = store.lastReport;
   els.report.textContent = report
     ? `Poslední den\nZákazníci: ${report.visitors} (kapacita ${report.capacity}, neobslouženo ${report.unserved})\nTržby: ${money(report.revenue)}\nZboží: −${money(report.goodsCost)}\nProvoz: −${money(report.operatingCosts)}\nZisk: ${money(report.profit)}`
@@ -132,9 +147,17 @@ for (const button of document.querySelectorAll(".speedButton")) {
 }
 setInterval(() => {
   if (!speed || !currentStore()) return;
-  state.dayProgress += (0.25 * speed) / 60;
-  if (state.dayProgress >= 1) finishDay();
-  else render();
+  const dt = (0.25 * speed) / 60;
+  if (state.dayProgress + dt >= 1) {
+    simulateSlice(state, 1 - state.dayProgress);
+    state.dayProgress = 1;
+    finishEconomyDay(state);
+  } else {
+    state.dayProgress += dt;
+    simulateSlice(state, dt);
+  }
+  saveState(state);
+  render();
 }, 250);
 els.upgradeButton.addEventListener("click", () => {
   const store = currentStore();
@@ -154,6 +177,20 @@ els.upgradeButton.addEventListener("click", () => {
   saveState(state);
   render();
 });
+els.orderButton.addEventListener("click", () => {
+  const store = currentStore();
+  if (!store) return;
+  const delivery = orderGoods(state, store, true);
+  els.deliveryStatus.textContent = delivery
+    ? `Objednáno ${delivery.units.toLocaleString("cs-CZ")} ks za ${money(delivery.cost)}.`
+    : "Objednávka není potřeba, nebo na ni není dost hotovosti.";
+  saveState(state);
+  render();
+});
+els.autoOrderInput.addEventListener("change", () => updateStore(store => {
+  ensureInventory(store);
+  store.autoOrder = els.autoOrderInput.checked;
+}));
 els.resetButton.addEventListener("click", () => {
   clearState();
   location.reload();

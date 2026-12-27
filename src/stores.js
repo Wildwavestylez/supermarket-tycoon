@@ -9,7 +9,9 @@ export const STORE_FORMATS = {
     capacityCustomersPerDay: 420,
     averageBasket: 240,
     dailyRent: 2500,
-    dailyUtilities: 600
+    dailyUtilities: 600,
+    inventoryCapacity: 2500,
+    itemsPerBasket: 8
   },
   smallSupermarket: {
     id: "smallSupermarket",
@@ -21,7 +23,9 @@ export const STORE_FORMATS = {
     capacityCustomersPerDay: 950,
     averageBasket: 380,
     dailyRent: 6500,
-    dailyUtilities: 1600
+    dailyUtilities: 1600,
+    inventoryCapacity: 6000,
+    itemsPerBasket: 12
   },
   supermarket: {
     id: "supermarket",
@@ -33,7 +37,9 @@ export const STORE_FORMATS = {
     capacityCustomersPerDay: 2200,
     averageBasket: 520,
     dailyRent: 16000,
-    dailyUtilities: 4200
+    dailyUtilities: 4200,
+    inventoryCapacity: 15000,
+    itemsPerBasket: 16
   },
   hypermarket: {
     id: "hypermarket",
@@ -45,7 +51,9 @@ export const STORE_FORMATS = {
     capacityCustomersPerDay: 5500,
     averageBasket: 720,
     dailyRent: 45000,
-    dailyUtilities: 12000
+    dailyUtilities: 12000,
+    inventoryCapacity: 40000,
+    itemsPerBasket: 22
   }
 };
 
@@ -63,6 +71,9 @@ export function createStore(formatId, lat, lon) {
     staff: 2,
     checkouts: 1,
     reputation: 55,
+    inventory: { basic: 900, fresh: 300, household: 0, premium: 0 },
+    pendingDeliveries: [],
+    autoOrder: true,
     openedDay: 1,
     lastReport: null
   };
