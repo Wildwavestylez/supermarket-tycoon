@@ -1,5 +1,5 @@
-import { STORE_FORMATS } from "./stores.js?v=20261227-menu2";
-import { estimateCatchmentCustomers } from "./population.js?v=20261227-menu2";
+import { STORE_FORMATS } from "./stores.js?v=20261227-balance1";
+import { estimateCatchmentCustomers } from "./population.js?v=20261227-balance1";
 
 export const ASSORTMENTS = [
   { level: 1, name: "Základní potraviny", demand: 0.9, basket: 0.95, dailyCost: 350 },
@@ -100,14 +100,17 @@ export function simulateStoreDay(store, allStores = [store], context = {}) {
   const potential = effectivePopulation(store, allStores, context.competitors || [], context.day || 0);
   const priceFactor = Math.pow(store.priceLevel, -3.2);
   const reputationFactor = 0.8 + (store.reputation ?? 55) / 250;
-  const desiredVisitors = potential * 0.028 * priceFactor * assortment.demand * reputationFactor * (context.localCompetitionFactor || 1);
-  const capacity = Math.min(format.capacityCustomersPerDay, store.staff * 170, store.checkouts * 300);
+  const formatDemand = { cornerShop: 1, smallSupermarket: 1.3, supermarket: 1.7, hypermarket: 2.2 }[store.formatId] || 1;
+  // Small places give one shop a larger share of residents; big cities have
+  // more alternatives, so demand grows with the square root of population.
+  const desiredVisitors = 2.2 * Math.sqrt(Math.max(0, potential)) * formatDemand * priceFactor * assortment.demand * reputationFactor * (context.localCompetitionFactor || 1);
+  const capacity = Math.min(format.capacityCustomersPerDay, store.staff * 100, store.checkouts * 200);
   const visitors = Math.max(0, Math.min(desiredVisitors, capacity) * stockAvailability(store));
   const unserved = Math.max(0, desiredVisitors - visitors);
   const basket = format.averageBasket * assortment.basket;
   const revenue = visitors * basket * store.priceLevel;
   const goodsCost = visitors * format.itemsPerBasket * UNIT_COST;
-  const operatingCosts = format.dailyRent + store.staff * 1600 + format.dailyUtilities + assortment.dailyCost + revenue * 0.015;
+  const operatingCosts = format.dailyRent + store.staff * 1300 + format.dailyUtilities + assortment.dailyCost + revenue * 0.015;
   return {
     potential: Math.round(potential),
     desiredVisitors: Math.round(desiredVisitors),
@@ -227,7 +230,7 @@ export function finishDay(state) {
     ensureInventory(store);
     const format = STORE_FORMATS[store.formatId];
     const assortment = assortmentFor(store);
-    operatingCosts += format.dailyRent + store.staff * 1600 + format.dailyUtilities +
+    operatingCosts += format.dailyRent + store.staff * 1300 + format.dailyUtilities +
       assortment.dailyCost + accum.revenue * 0.015;
     let reputationDelta = 0;
     if (store.priceLevel < 0.95) reputationDelta += 0.5;
@@ -247,7 +250,7 @@ export function finishDay(state) {
     profit: accum.revenue - goodsCost - operatingCosts,
     unitsSold: Math.round(accum.unitsSold),
     capacity: state.stores.reduce((sum, store) => sum + Math.min(
-      STORE_FORMATS[store.formatId].capacityCustomersPerDay, store.staff * 170, store.checkouts * 300), 0),
+      STORE_FORMATS[store.formatId].capacityCustomersPerDay, store.staff * 100, store.checkouts * 200), 0),
     unserved: Math.round(accum.stockoutSlices * 100)
   };
   for (const store of state.stores) store.lastReport = report;

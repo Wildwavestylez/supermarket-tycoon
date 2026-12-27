@@ -8,8 +8,8 @@ export const STORE_FORMATS = {
     nextFormatId: "smallSupermarket",
     capacityCustomersPerDay: 420,
     averageBasket: 240,
-    dailyRent: 2500,
-    dailyUtilities: 600,
+    dailyRent: 1800,
+    dailyUtilities: 450,
     inventoryCapacity: 2500,
     itemsPerBasket: 8
   },
