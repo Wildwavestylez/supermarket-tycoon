@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Supermarket Tycoon</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #app { display: grid; grid-template-columns: 340px 1fr; height: 100%; }
+    #panel { padding: 16px; overflow: auto; background: #f7f8f5; border-right: 1px solid #d8ddd2; }
+    #map { min-height: 100%; }
+    h1 { margin: 0 0 8px; font-size: 26px; }
+    .muted { color: #5d675d; line-height: 1.45; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0; }
+    .stat { background: white; border: 1px solid #dfe4da; border-radius: 12px; padding: 10px; }
+    .stat b { display: block; font-size: 18px; }
+    .stat span { color: #667066; font-size: 12px; }
+    form { display: flex; gap: 8px; margin: 14px 0; }
+    input { flex: 1; min-width: 0; padding: 10px; border: 1px solid #bfc8ba; border-radius: 10px; }
+    button { padding: 10px 12px; border: 0; border-radius: 10px; background: #176b3a; color: white; font-weight: 700; cursor: pointer; }
+    button.secondary { background: #e7ece3; color: #243024; }
+    #status { background: #fff8dd; border: 1px solid #ead98a; border-radius: 12px; padding: 10px; line-height: 1.4; }
+    @media (max-width: 760px) {
+      #app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+      #panel { border-right: 0; border-bottom: 1px solid #d8ddd2; }
+      #map { min-height: 55vh; }
+    }
+  </style>
+</head>
+<body>
+  <main id="app">
+    <section id="panel">
+      <h1>🛒 Supermarket Tycoon</h1>
+      <p class="muted">Začni malým obchůdkem v reálném městě a vybuduj nadnárodní řetězec.</p>
+      <div class="stats">
+        <div class="stat"><span>Hotovost</span><b id="cash">—</b></div>
+        <div class="stat"><span>Den</span><b id="day">—</b></div>
+        <div class="stat"><span>Prodejny</span><b id="storeCount">—</b></div>
+        <div class="stat"><span>Zákazníci / den</span><b id="customers">—</b></div>
+      </div>
+      <form id="cityForm">
+        <input id="cityInput" placeholder="Startovní město, např. Plzeň" autocomplete="off">
+        <button type="submit">Najít</button>
+      </form>
+      <div id="status">Najdi startovní město a potom klikni na mapu, kam umístíš první obchůdek.</div>
+      <p><button class="secondary" id="resetButton" type="button">Resetovat hru</button></p>
+    </section>
+    <section id="map" aria-label="Mapa"></section>
+  </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module" src="./src/game.js"></script>
+</body>
+</html>
