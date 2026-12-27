@@ -20,7 +20,7 @@ const els = Object.fromEntries([
   "cash", "day", "storeCount", "customers", "status", "cityForm", "cityInput",
   "resetButton", "storeControls", "priceInput", "priceLabel", "assortmentInput",
   "staffLabel", "checkoutLabel", "staffMinus", "staffPlus", "checkoutMinus",
-  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report", "inventory", "orderButton", "autoOrderInput", "deliveryStatus", "openStoreButton", "storeList", "newStoreButton", "messages", "formatLabel", "formatInput", "logisticsStatus", "buildWarehouseButton", "buyTruckButton", "orderWarehouseButton", "dispatchStoreInput", "cargoInput", "dispatchButton", "autoDispatchInput", "truckStatus"
+  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report", "inventory", "orderButton", "autoOrderInput", "deliveryStatus", "openStoreButton", "storeList", "newStoreButton", "messages", "hamburgerButton", "menuNav", "formatLabel", "formatInput", "logisticsStatus", "buildWarehouseButton", "buyTruckButton", "orderWarehouseButton", "dispatchStoreInput", "cargoInput", "dispatchButton", "autoDispatchInput", "truckStatus"
 ].map(id => [id, document.getElementById(id)]));
 
 const map = createMap(placeFirstStore);
@@ -44,6 +44,21 @@ for (const format of Object.values(STORE_FORMATS)) {
   els.formatInput.append(option);
 }
 ensureLogistics(state);
+function showSection(name) {
+  for (const panel of document.querySelectorAll("[data-section-panel]")) {
+    panel.hidden = panel.dataset.sectionPanel !== name;
+  }
+  for (const button of document.querySelectorAll(".menuButton")) {
+    button.classList.toggle("active", button.dataset.section === name);
+  }
+}
+els.hamburgerButton.addEventListener("click", () => {
+  els.menuNav.hidden = !els.menuNav.hidden;
+  els.hamburgerButton.setAttribute("aria-expanded", String(!els.menuNav.hidden));
+});
+for (const button of document.querySelectorAll(".menuButton")) {
+  button.addEventListener("click", () => showSection(button.dataset.section));
+}
 
 function money(value) {
   return `${Math.round(value).toLocaleString("cs-CZ")} Kč`;
@@ -61,7 +76,9 @@ function render() {
   els.customers.textContent = store
     ? simulateStoreDay(store, state.stores, { competitors: state.competitors || [], day: state.day, localCompetitionFactor: state.localCompetition && state.day <= state.localCompetition.untilDay ? state.localCompetition.factor : 1 }).visitors.toLocaleString("cs-CZ")
     : "—";
-  els.storeControls.hidden = !store;
+  for (const button of document.querySelectorAll(".menuButton")) {
+    if (["store", "inventory", "logistics"].includes(button.dataset.section)) button.disabled = !store;
+  }
   els.newStoreButton.hidden = !state.stores.length;
   els.messages.innerHTML = (state.messages || []).map(message => `<div>${message}</div>`).join("");
   if (competitorLayer) competitorLayer.remove();
@@ -172,6 +189,7 @@ function updateStore(change) {
 async function placeFirstStore(latlng) {
   if (state.stores.length && !placingStore) return;
   candidate = { lat: latlng.lat, lon: latlng.lng, population: null, type: placingType, formatId: els.formatInput.value || "cornerShop" };
+  showSection("map");
   if (placingType === "warehouse") {
     if (candidateLayer) candidateLayer.remove();
     candidateLayer = L.marker([candidate.lat, candidate.lon]).addTo(map);
@@ -230,6 +248,7 @@ els.openStoreButton.addEventListener("click", () => {
     state.messages = ["🏭 Sklad postaven. Objednej do něj zboží a kup kamion.", ...(state.messages || [])].slice(0, 5);
     saveState(state);
     render();
+    showSection("logistics");
     return;
   }
   const format = STORE_FORMATS[candidate.formatId || "cornerShop"];
@@ -250,6 +269,7 @@ els.openStoreButton.addEventListener("click", () => {
   els.formatLabel.hidden = true;
   saveState(state);
   render();
+  showSection("store");
   if (!Number.isFinite(store.catchmentPopulation)) refreshStorePopulation(store);
 });
 els.newStoreButton.addEventListener("click", () => {

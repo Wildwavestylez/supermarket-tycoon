@@ -7,12 +7,14 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <style>
     html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
-    #app { display: grid; grid-template-columns: 340px 1fr; height: 100%; }
+    #app { display: grid; grid-template-columns: 350px 1fr; height: 100%; }
     #panel { padding: 16px; overflow: auto; background: #f7f8f5; border-right: 1px solid #d8ddd2; }
     #map { min-height: 100%; }
-    h1 { margin: 0 0 8px; font-size: 26px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    h1 { margin: 0; font-size: 24px; }
+    h2 { font-size: 18px; margin: 4px 0 0; }
     .muted { color: #5d675d; line-height: 1.45; }
-    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0; }
     .stat { background: white; border: 1px solid #dfe4da; border-radius: 12px; padding: 10px; }
     .stat b { display: block; font-size: 18px; }
     .stat span { color: #667066; font-size: 12px; }
@@ -20,61 +22,92 @@
     input { flex: 1; min-width: 0; padding: 10px; border: 1px solid #bfc8ba; border-radius: 10px; }
     button { padding: 10px 12px; border: 0; border-radius: 10px; background: #176b3a; color: white; font-weight: 700; cursor: pointer; }
     button.secondary { background: #e7ece3; color: #243024; }
-    #status { background: #fff8dd; border: 1px solid #ead98a; border-radius: 12px; padding: 10px; line-height: 1.4; }
-    .controls { display: grid; gap: 12px; margin: 16px 0; }
-    .controls label { display: grid; gap: 6px; font-weight: 700; }
-    .controls select, .controls input[type="range"] { width: 100%; }
-    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    #hamburgerButton { font-size: 22px; line-height: 1; padding: 9px 13px; }
+    #menuNav { display: grid; gap: 6px; margin: 12px 0; }
+    #menuNav[hidden] { display: none; }
+    .menuButton { text-align: left; background: white; color: #243024; border: 1px solid #dfe4da; }
+    .menuButton.active { background: #176b3a; color: white; }
+    #status { background: #fff8dd; border: 1px solid #ead98a; border-radius: 12px; padding: 10px; line-height: 1.4; margin: 12px 0; }
+    .menuSection { display: grid; gap: 12px; margin: 16px 0; }
+    .menuSection[hidden] { display: none; }
+    .menuSection label { display: grid; gap: 6px; font-weight: 700; }
+    .menuSection select, .menuSection input[type="range"] { width: 100%; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .row .buttons { display: flex; gap: 6px; }
     .small { padding: 6px 10px; }
     #report { white-space: pre-line; background: white; border: 1px solid #dfe4da; border-radius: 12px; padding: 10px; line-height: 1.5; }
     @media (max-width: 760px) {
       #app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-      #panel { border-right: 0; border-bottom: 1px solid #d8ddd2; }
-      #map { min-height: 55vh; }
+      #panel { border-right: 0; border-bottom: 1px solid #d8ddd2; max-height: 58vh; }
+      #map { min-height: 42vh; }
     }
   </style>
 </head>
 <body>
   <main id="app">
     <section id="panel">
-      <h1>🛒 Supermarket Tycoon</h1>
-      <p class="muted">Začni malým obchůdkem v reálném městě a vybuduj nadnárodní řetězec.</p>
+      <div class="topbar">
+        <h1>🛒 Supermarket Tycoon</h1>
+        <button id="hamburgerButton" class="secondary" type="button" aria-label="Menu" aria-expanded="true">☰</button>
+      </div>
+      <nav id="menuNav" aria-label="Kategorie ovládání">
+        <button class="menuButton active" data-section="overview" type="button">📊 Přehled</button>
+        <button class="menuButton" data-section="map" type="button">🗺️ Mapa a prodejny</button>
+        <button class="menuButton" data-section="store" type="button">🏪 Řízení prodejny</button>
+        <button class="menuButton" data-section="inventory" type="button">📦 Zásoby</button>
+        <button class="menuButton" data-section="logistics" type="button">🚚 Logistika</button>
+        <button class="menuButton" data-section="settings" type="button">⚙️ Nastavení</button>
+      </nav>
       <div class="stats">
         <div class="stat"><span>Hotovost</span><b id="cash">—</b></div>
         <div class="stat"><span>Den</span><b id="day">—</b></div>
         <div class="stat"><span>Prodejny</span><b id="storeCount">—</b></div>
         <div class="stat"><span>Zákazníci / den</span><b id="customers">—</b></div>
       </div>
-      <form id="cityForm">
-        <input id="cityInput" placeholder="Startovní město, např. Plzeň" autocomplete="off">
-        <button type="submit">Najít</button>
-      </form>
       <div id="status">Najdi startovní město a potom klikni na mapu, kam umístíš první obchůdek.</div>
-      <p><label id="formatLabel" hidden>Formát nové prodejny <select id="formatInput"></select></label></p>
-      <p><button id="openStoreButton" type="button" hidden>Otevřít obchůdek zde (180 000 Kč)</button></p>
-      <p class="muted" style="font-size:12px">Populace: WorldPop 2020, CC BY 4.0. Zatím CZ, DE a AT.</p>
-      <div id="messages" class="muted"></div>
-      <div id="storeList"></div>
-      <p><button class="secondary" id="newStoreButton" type="button" hidden>+ Nová prodejna</button></p>
-      <section class="controls" id="storeControls" hidden>
+
+      <section class="menuSection" data-section-panel="overview">
+        <h2>Přehled</h2>
+        <div id="messages" class="muted"></div>
+        <div id="report">Zatím žádný uzavřený den.</div>
+      </section>
+
+      <section class="menuSection" data-section-panel="map" hidden>
+        <h2>Mapa a prodejny</h2>
+        <form id="cityForm">
+          <input id="cityInput" placeholder="Město, např. Plzeň" autocomplete="off">
+          <button type="submit">Najít</button>
+        </form>
+        <label id="formatLabel" hidden>Formát nové prodejny <select id="formatInput"></select></label>
+        <button id="openStoreButton" type="button" hidden>Otevřít obchůdek zde (180 000 Kč)</button>
+        <div id="storeList"></div>
+        <button class="secondary" id="newStoreButton" type="button" hidden>+ Nová prodejna</button>
+      </section>
+
+      <section class="menuSection" data-section-panel="store" id="storeControls" hidden>
+        <h2>Řízení prodejny</h2>
         <label>Cenová hladina: <span id="priceLabel">100 %</span>
           <input id="priceInput" type="range" min="80" max="130" step="1" value="100">
         </label>
-        <label>Sortiment
-          <select id="assortmentInput"></select>
-        </label>
+        <label>Sortiment <select id="assortmentInput"></select></label>
         <div class="row"><span>Zaměstnanci: <b id="staffLabel">2</b></span><span class="buttons"><button class="secondary small" id="staffMinus" type="button">−</button><button class="secondary small" id="staffPlus" type="button">+</button></span></div>
         <div class="row"><span>Pokladny: <b id="checkoutLabel">1</b></span><span class="buttons"><button class="secondary small" id="checkoutMinus" type="button">−</button><button class="secondary small" id="checkoutPlus" type="button">+</button></span></div>
         <div class="row"><button id="nextDayButton" type="button">Další den ▶</button><span class="buttons"><button class="secondary small speedButton" data-speed="0" type="button">⏸</button><button class="secondary small speedButton" data-speed="1" type="button">1×</button><button class="secondary small speedButton" data-speed="4" type="button">4×</button><button class="secondary small speedButton" data-speed="16" type="button">16×</button></span></div>
         <div class="row"><span>Čas: <b id="clockLabel">06:00</b></span><span id="speedLabel">pauza</span></div>
         <progress id="dayProgress" max="1" value="0" style="width:100%"></progress>
         <button class="secondary" id="upgradeButton" type="button">Upgrade prodejny</button>
+      </section>
+
+      <section class="menuSection" data-section-panel="inventory" hidden>
+        <h2>Zásoby</h2>
         <div id="inventory"></div>
         <div class="row"><button id="orderButton" type="button">Objednat zboží</button><label style="display:flex;gap:6px;align-items:center;font-weight:400"><input id="autoOrderInput" type="checkbox" checked> auto-objednávky</label></div>
         <div id="deliveryStatus" class="muted"></div>
-        <div id="report">Zatím žádný uzavřený den.</div>
-        <h2 style="font-size:18px;margin:8px 0 0">Logistika</h2>
+      </section>
+
+      <section class="menuSection" data-section-panel="logistics" hidden>
+        <h2>Logistika</h2>
         <div id="logisticsStatus" class="muted">Zatím bez skladu. Dodávky jezdí přímo od dodavatele.</div>
         <div class="row"><button class="secondary" id="buildWarehouseButton" type="button">Postavit sklad (450 000 Kč)</button><button class="secondary" id="buyTruckButton" type="button">Koupit kamion (350 000 Kč)</button></div>
         <button class="secondary" id="orderWarehouseButton" type="button">Objednat zboží do skladu</button>
@@ -83,7 +116,12 @@
         <div class="row"><button id="dispatchButton" type="button">Poslat kamion</button><label style="display:flex;gap:6px;align-items:center;font-weight:400"><input id="autoDispatchInput" type="checkbox" checked> auto-rozvoz</label></div>
         <div id="truckStatus" class="muted"></div>
       </section>
-      <p><button class="secondary" id="resetButton" type="button">Resetovat hru</button></p>
+
+      <section class="menuSection" data-section-panel="settings" hidden>
+        <h2>Nastavení</h2>
+        <p class="muted">Populace: WorldPop 2020, CC BY 4.0. Zatím CZ, DE a AT.</p>
+        <button class="secondary" id="resetButton" type="button">Resetovat hru</button>
+      </section>
     </section>
     <section id="map" aria-label="Mapa"></section>
   </main>
