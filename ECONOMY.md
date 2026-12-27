@@ -29,6 +29,26 @@ personálu a kapacity. Žádné skryté náhody v první verzi.
 | Supermarket | 2 500 000 Kč | 1 800 m | 2 200 | 520 Kč | 16 000 Kč |
 | Hypermarket | 9 000 000 Kč | 3 200 m | 5 500 | 720 Kč | 45 000 Kč |
 
+## Zboží a zásobování
+
+Zákazníci se nesimulují jednotlivě. Simulují se proudy zákazníků, peníze a
+zásoby:
+
+- Každá prodejna má zásoby v kusech nebo paletách podle kategorií.
+- Prodej průběžně přičítá tržby a odečítá zboží.
+- Při nízkých zásobách vznikne objednávka; hráč nastaví cílovou zásobu a
+  hranici pro doobjednání.
+- Dodavatel má dodací lhůtu, minimální objednávku a cenu podle objemu.
+- Kamion veze konkrétní palety po silnici; větší řetězec později používá
+  vlastní sklady a rozvozové trasy.
+- Čerstvé zboží se kazí, trvanlivé vydrží déle.
+- Prázdné regály snižují prodej i reputaci.
+- Příliš velké zásoby vážou hotovost a zvyšují odpad.
+
+Začátek je záměrně jednoduchý: jeden obchod, ruční objednávky a postupné
+odemykání sortimentu, zaměstnanců, většího formátu a druhé prodejny. Později
+přibudou sklady, vlastní kamiony, konkurence a expanze.
+
 ## Další vrstvy
 
 - Reálná populace ze spádové oblasti místo odhadu z poloměru.
