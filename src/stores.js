@@ -71,7 +71,7 @@ export function createStore(formatId, lat, lon) {
     staff: 2,
     checkouts: 1,
     reputation: 55,
-    inventory: { basic: 900, fresh: 300, household: 0, premium: 0 },
+    inventory: { basic: 700, fresh: 400, drinks: 0, frozen: 0, household: 0, premium: 0 },
     pendingDeliveries: [],
     autoOrder: true,
     openedDay: 1,

@@ -9,9 +9,11 @@ export const ASSORTMENTS = [
 ];
 
 export const CATEGORIES = {
-  basic: { name: "Základní", share: 0.55, spoilagePerDay: 0.003, minAssortment: 1 },
-  fresh: { name: "Čerstvé", share: 0.30, spoilagePerDay: 0.025, minAssortment: 1 },
-  household: { name: "Domácnost", share: 0.10, spoilagePerDay: 0.001, minAssortment: 3 },
+  basic: { name: "Potraviny", share: 0.42, spoilagePerDay: 0.003, minAssortment: 1 },
+  fresh: { name: "Čerstvé", share: 0.24, spoilagePerDay: 0.025, minAssortment: 1 },
+  drinks: { name: "Nápoje", share: 0.12, spoilagePerDay: 0.001, minAssortment: 2 },
+  frozen: { name: "Mražené", share: 0.08, spoilagePerDay: 0.002, minAssortment: 2 },
+  household: { name: "Non-food", share: 0.09, spoilagePerDay: 0.001, minAssortment: 3 },
   premium: { name: "Prémiové", share: 0.05, spoilagePerDay: 0.005, minAssortment: 4 }
 };
 
@@ -24,7 +26,7 @@ export function assortmentFor(store) {
 }
 
 export function ensureInventory(store) {
-  store.inventory ||= { basic: 900, fresh: 300, household: 0, premium: 0 };
+  store.inventory ||= { basic: 700, fresh: 400, drinks: 0, frozen: 0, household: 0, premium: 0 };
   for (const id of Object.keys(CATEGORIES)) store.inventory[id] ||= 0;
   store.pendingDeliveries ||= [];
   if (store.autoOrder === undefined) store.autoOrder = true;
@@ -234,6 +236,7 @@ export function finishDay(state) {
     if (assortment.level >= 3) reputationDelta += 0.25;
     store.reputation = Math.max(0, Math.min(100, (store.reputation ?? 55) + reputationDelta));
   }
+  operatingCosts += (state.warehouses || []).length * 3500 + (state.trucks || []).length * 800;
   state.cash -= operatingCosts;
   const goodsCost = accum.unitsSold * UNIT_COST;
   const report = {

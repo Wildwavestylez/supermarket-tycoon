@@ -73,6 +73,14 @@
         <div class="row"><button id="orderButton" type="button">Objednat zboží</button><label style="display:flex;gap:6px;align-items:center;font-weight:400"><input id="autoOrderInput" type="checkbox" checked> auto-objednávky</label></div>
         <div id="deliveryStatus" class="muted"></div>
         <div id="report">Zatím žádný uzavřený den.</div>
+        <h2 style="font-size:18px;margin:8px 0 0">Logistika</h2>
+        <div id="logisticsStatus" class="muted">Zatím bez skladu. Dodávky jezdí přímo od dodavatele.</div>
+        <div class="row"><button class="secondary" id="buildWarehouseButton" type="button">Postavit sklad (450 000 Kč)</button><button class="secondary" id="buyTruckButton" type="button">Koupit kamion (350 000 Kč)</button></div>
+        <button class="secondary" id="orderWarehouseButton" type="button">Objednat zboží do skladu</button>
+        <label>Cíl kamionu<select id="dispatchStoreInput"></select></label>
+        <label>Náklad<select id="cargoInput"></select></label>
+        <div class="row"><button id="dispatchButton" type="button">Poslat kamion</button><label style="display:flex;gap:6px;align-items:center;font-weight:400"><input id="autoDispatchInput" type="checkbox" checked> auto-rozvoz</label></div>
+        <div id="truckStatus" class="muted"></div>
       </section>
       <p><button class="secondary" id="resetButton" type="button">Resetovat hru</button></p>
     </section>

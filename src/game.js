@@ -4,6 +4,7 @@ import { createStore, STORE_FORMATS } from "./stores.js";
 import { advanceDay, ASSORTMENTS, CATEGORIES, ensureInventory, finishDay as finishEconomyDay, effectivePopulation, orderGoods, pendingUnits, simulateSlice, simulateStoreDay, stockTotal } from "./economy.js";
 import { fetchCatchmentPopulation } from "./population.js";
 import { advanceCompetition, ensureCompetition } from "./competitors.js";
+import { buyTruck, CARGO_PRESETS, createWarehouse, dispatchTruck, ensureLogistics, orderToWarehouse, processLogistics, TRUCK_COST, WAREHOUSE_COST, warehouseStock } from "./logistics.js";
 
 let state = loadState();
 let speed = 0;
@@ -11,13 +12,15 @@ let candidate = null;
 let candidateLayer = null;
 let placingStore = false;
 let competitorLayer = null;
+let logisticsLayer = null;
+let placingType = "store";
 state.dayProgress = state.dayProgress || 0;
 const drawnStores = new Map();
 const els = Object.fromEntries([
   "cash", "day", "storeCount", "customers", "status", "cityForm", "cityInput",
   "resetButton", "storeControls", "priceInput", "priceLabel", "assortmentInput",
   "staffLabel", "checkoutLabel", "staffMinus", "staffPlus", "checkoutMinus",
-  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report", "inventory", "orderButton", "autoOrderInput", "deliveryStatus", "openStoreButton", "storeList", "newStoreButton", "messages"
+  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report", "inventory", "orderButton", "autoOrderInput", "deliveryStatus", "openStoreButton", "storeList", "newStoreButton", "messages", "logisticsStatus", "buildWarehouseButton", "buyTruckButton", "orderWarehouseButton", "dispatchStoreInput", "cargoInput", "dispatchButton", "autoDispatchInput", "truckStatus"
 ].map(id => [id, document.getElementById(id)]));
 
 const map = createMap(placeFirstStore);
@@ -27,6 +30,14 @@ for (const assortment of ASSORTMENTS) {
   option.textContent = assortment.name;
   els.assortmentInput.append(option);
 }
+
+for (const [id, preset] of Object.entries(CARGO_PRESETS)) {
+  const option = document.createElement("option");
+  option.value = id;
+  option.textContent = preset.name;
+  els.cargoInput.append(option);
+}
+ensureLogistics(state);
 
 function money(value) {
   return `${Math.round(value).toLocaleString("cs-CZ")} Kč`;
@@ -111,6 +122,33 @@ function render() {
   } else {
     els.deliveryStatus.textContent = pendingUnits(store) ? "" : "Žádná dodávka na cestě.";
   }
+  ensureLogistics(state);
+  const warehouse = state.warehouses[0];
+  els.logisticsStatus.textContent = warehouse
+    ? `Sklad: ${Math.round(warehouseStock(warehouse)).toLocaleString("cs-CZ")} / ${warehouse.capacity.toLocaleString("cs-CZ")} ks · kamionů: ${state.trucks.length}`
+    : "Zatím bez skladu. Dodávky jezdí přímo od dodavatele.";
+  els.buyTruckButton.disabled = !warehouse || state.cash < TRUCK_COST;
+  els.orderWarehouseButton.disabled = !warehouse;
+  els.dispatchButton.disabled = !warehouse || !state.trucks.some(truck => truck.status === "idle");
+  els.autoDispatchInput.checked = state.autoDispatch;
+  const previousDestination = els.dispatchStoreInput.value;
+  els.dispatchStoreInput.innerHTML = state.stores.map((item, index) =>
+    `<option value="${item.id}">${index + 1}. ${STORE_FORMATS[item.formatId].name}</option>`).join("");
+  if (state.stores.some(item => item.id === previousDestination)) els.dispatchStoreInput.value = previousDestination;
+  els.truckStatus.innerHTML = state.trucks.map(truck => {
+    const destination = state.stores.find(item => item.id === truck.destinationStoreId);
+    const cargoUnits = Object.values(truck.cargo || {}).reduce((sum, units) => sum + units, 0);
+    const status = truck.status === "idle" ? "čeká ve skladu"
+      : truck.status === "toStore" ? `veze ${cargoUnits.toLocaleString("cs-CZ")} ks do prodejny ${destination ? state.stores.indexOf(destination) + 1 : "?"} (${Math.round(truck.progress * 100)} %)`
+      : `vrací se do skladu (${Math.round(truck.progress * 100)} %)`;
+    return `<div>🚚 ${truck.name}: ${status}</div>`;
+  }).join("");
+  if (logisticsLayer) logisticsLayer.remove();
+  logisticsLayer = L.layerGroup([
+    ...state.warehouses.map(item => L.marker([item.lat, item.lon]).bindPopup(`<b>🏭 Sklad</b><br>${Math.round(warehouseStock(item)).toLocaleString("cs-CZ")} ks`)),
+    ...state.trucks.map(truck => L.circleMarker([truck.lat, truck.lon], { radius: 7, color: "#175cd3", fillColor: "#2e90fa", fillOpacity: 0.9 })
+      .bindPopup(`<b>🚚 ${truck.name}</b><br>${truck.status}`))
+  ]).addTo(map);
   const report = store.lastReport;
   els.report.textContent = report
     ? `Poslední den\nZákazníci: ${report.visitors} (kapacita ${report.capacity}, neobslouženo ${report.unserved})\nTržby: ${money(report.revenue)}\nZboží: −${money(report.goodsCost)}\nProvoz: −${money(report.operatingCosts)}\nZisk: ${money(report.profit)}`
@@ -127,13 +165,22 @@ function updateStore(change) {
 
 async function placeFirstStore(latlng) {
   if (state.stores.length && !placingStore) return;
-  candidate = { lat: latlng.lat, lon: latlng.lng, population: null };
+  candidate = { lat: latlng.lat, lon: latlng.lng, population: null, type: placingType };
+  if (placingType === "warehouse") {
+    if (candidateLayer) candidateLayer.remove();
+    candidateLayer = L.marker([candidate.lat, candidate.lon]).addTo(map);
+    els.openStoreButton.textContent = `Postavit sklad zde (${money(WAREHOUSE_COST)})`;
+    els.openStoreButton.hidden = false;
+    els.status.textContent = "Tady může stát sklad. Klikni jinam pro jiné místo, nebo sklad postav.";
+    return;
+  }
   if (candidateLayer) candidateLayer.remove();
   candidateLayer = L.layerGroup([
     L.marker([candidate.lat, candidate.lon]),
     L.circle([candidate.lat, candidate.lon], { radius: STORE_FORMATS.cornerShop.catchmentRadiusM, color: "#b7791f", fillOpacity: 0.12 })
   ]).addTo(map);
   els.openStoreButton.hidden = true;
+  els.openStoreButton.textContent = "Otevřít obchůdek zde (180 000 Kč)";
   els.status.textContent = "Počítám obyvatele ve spádové oblasti…";
   try {
     const result = await fetchCatchmentPopulation(candidate.lat, candidate.lon, STORE_FORMATS.cornerShop.catchmentRadiusM);
@@ -160,6 +207,23 @@ async function refreshStorePopulation(store) {
 
 els.openStoreButton.addEventListener("click", () => {
   if (!candidate) return;
+  if (candidate.type === "warehouse") {
+    if (state.cash < WAREHOUSE_COST) {
+      els.status.textContent = "Nemáš dost hotovosti na sklad.";
+      return;
+    }
+    state.cash -= WAREHOUSE_COST;
+    state.warehouses.push(createWarehouse(candidate.lat, candidate.lon));
+    candidate = null;
+    placingStore = false;
+    placingType = "store";
+    if (candidateLayer) candidateLayer.remove();
+    els.openStoreButton.hidden = true;
+    state.messages = ["🏭 Sklad postaven. Objednej do něj zboží a kup kamion.", ...(state.messages || [])].slice(0, 5);
+    saveState(state);
+    render();
+    return;
+  }
   const format = STORE_FORMATS.cornerShop;
   if (state.cash < format.openingCost) {
     els.status.textContent = "Nemáš dost hotovosti na otevření obchůdku.";
@@ -181,6 +245,7 @@ els.openStoreButton.addEventListener("click", () => {
 });
 els.newStoreButton.addEventListener("click", () => {
   placingStore = true;
+  placingType = "store";
   els.status.textContent = "Klikni na mapu, kam chceš umístit novou prodejnu. Uvidíš populaci spádové oblasti před otevřením.";
 });
 els.cityForm.addEventListener("submit", async event => {
@@ -215,6 +280,7 @@ els.checkoutMinus.addEventListener("click", () => updateStore(store => { store.c
 els.checkoutPlus.addEventListener("click", () => updateStore(store => { store.checkouts = Math.min(20, store.checkouts + 1); }));
 function finishDay() {
   advanceDay(state);
+  processLogistics(state, 1);
   advanceCompetition(state);
   state.dayProgress = 0;
   saveState(state);
@@ -232,12 +298,14 @@ setInterval(() => {
   const dt = (0.25 * speed) / 60;
   if (state.dayProgress + dt >= 1) {
     simulateSlice(state, 1 - state.dayProgress);
+    processLogistics(state, 1 - state.dayProgress);
     state.dayProgress = 1;
     finishEconomyDay(state);
     advanceCompetition(state);
   } else {
     state.dayProgress += dt;
     simulateSlice(state, dt);
+    processLogistics(state, dt);
   }
   saveState(state);
   render();
@@ -276,6 +344,45 @@ els.autoOrderInput.addEventListener("change", () => updateStore(store => {
   ensureInventory(store);
   store.autoOrder = els.autoOrderInput.checked;
 }));
+els.buildWarehouseButton.addEventListener("click", () => {
+  placingStore = true;
+  placingType = "warehouse";
+  els.status.textContent = "Klikni na mapu, kam chceš umístit sklad. Blízko prodejen = kratší trasy kamionů.";
+});
+els.buyTruckButton.addEventListener("click", () => {
+  const warehouse = state.warehouses[0];
+  if (!warehouse) return;
+  const truck = buyTruck(state, warehouse);
+  els.status.textContent = truck ? `${truck.name} koupen a čeká ve skladu.` : "Na kamion není dost hotovosti.";
+  saveState(state);
+  render();
+});
+els.orderWarehouseButton.addEventListener("click", () => {
+  const warehouse = state.warehouses[0];
+  if (!warehouse) return;
+  const delivery = orderToWarehouse(state, warehouse);
+  els.status.textContent = delivery
+    ? `Do skladu objednáno ${delivery.units.toLocaleString("cs-CZ")} ks za ${money(delivery.cost)}. Příjezd zhruba za půl dne.`
+    : "Objednávka do skladu není potřeba, nebo na ni není dost hotovosti.";
+  saveState(state);
+  render();
+});
+els.dispatchButton.addEventListener("click", () => {
+  const warehouse = state.warehouses[0];
+  const store = state.stores.find(item => item.id === els.dispatchStoreInput.value) || currentStore();
+  if (!warehouse || !store) return;
+  const truck = dispatchTruck(state, warehouse, store, els.cargoInput.value);
+  els.status.textContent = truck
+    ? `${truck.name} vyjel s nákladem „${CARGO_PRESETS[els.cargoInput.value].name}“.`
+    : "Kamion nelze poslat: chybí volný kamion, zboží ve skladu, nebo místo v prodejně.";
+  saveState(state);
+  render();
+});
+els.autoDispatchInput.addEventListener("change", () => {
+  state.autoDispatch = els.autoDispatchInput.checked;
+  saveState(state);
+  render();
+});
 els.resetButton.addEventListener("click", () => {
   clearState();
   location.reload();
