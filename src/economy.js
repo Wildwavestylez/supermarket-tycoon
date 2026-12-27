@@ -65,7 +65,7 @@ export function simulateStoreDay(store) {
   const potential = estimateCatchmentCustomers(store);
   const priceFactor = Math.pow(store.priceLevel, -3.2);
   const reputationFactor = 0.8 + (store.reputation ?? 55) / 250;
-  const desiredVisitors = potential * 0.10 * priceFactor * assortment.demand * reputationFactor;
+  const desiredVisitors = potential * 0.028 * priceFactor * assortment.demand * reputationFactor;
   const capacity = Math.min(format.capacityCustomersPerDay, store.staff * 170, store.checkouts * 300);
   const visitors = Math.max(0, Math.min(desiredVisitors, capacity) * stockAvailability(store));
   const unserved = Math.max(0, desiredVisitors - visitors);

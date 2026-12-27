@@ -2,16 +2,19 @@ import { clearState, loadState, saveState } from "./save.js";
 import { createMap, drawStore } from "./map.js";
 import { createStore, STORE_FORMATS } from "./stores.js";
 import { advanceDay, ASSORTMENTS, CATEGORIES, ensureInventory, finishDay as finishEconomyDay, orderGoods, pendingUnits, simulateSlice, simulateStoreDay, stockTotal } from "./economy.js";
+import { fetchCatchmentPopulation } from "./population.js";
 
 let state = loadState();
 let speed = 0;
+let candidate = null;
+let candidateLayer = null;
 state.dayProgress = state.dayProgress || 0;
 const drawnStores = new Map();
 const els = Object.fromEntries([
   "cash", "day", "storeCount", "customers", "status", "cityForm", "cityInput",
   "resetButton", "storeControls", "priceInput", "priceLabel", "assortmentInput",
   "staffLabel", "checkoutLabel", "staffMinus", "staffPlus", "checkoutMinus",
-  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report", "inventory", "orderButton", "autoOrderInput", "deliveryStatus"
+  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report", "inventory", "orderButton", "autoOrderInput", "deliveryStatus", "openStoreButton"
 ].map(id => [id, document.getElementById(id)]));
 
 const map = createMap(placeFirstStore);
@@ -49,7 +52,7 @@ function render() {
   if (!store) return;
 
   const format = STORE_FORMATS[store.formatId];
-  els.status.textContent = `${format.name} je otevřený. Reputace ${Math.round(store.reputation ?? 55)} %.`;
+  els.status.textContent = `${format.name} je otevřený. Spádová oblast: ${Number.isFinite(store.catchmentPopulation) ? store.catchmentPopulation.toLocaleString("cs-CZ") + " obyvatel" : "počítám populaci…"}. Reputace ${Math.round(store.reputation ?? 55)} %.`;
   els.priceInput.value = Math.round(store.priceLevel * 100);
   els.priceLabel.textContent = `${Math.round(store.priceLevel * 100)} %`;
   els.assortmentInput.value = store.assortmentLevel;
@@ -89,19 +92,55 @@ function updateStore(change) {
   render();
 }
 
-function placeFirstStore(latlng) {
+async function placeFirstStore(latlng) {
   if (state.stores.length) return;
+  candidate = { lat: latlng.lat, lon: latlng.lng, population: null };
+  if (candidateLayer) candidateLayer.remove();
+  candidateLayer = L.layerGroup([
+    L.marker([candidate.lat, candidate.lon]),
+    L.circle([candidate.lat, candidate.lon], { radius: STORE_FORMATS.cornerShop.catchmentRadiusM, color: "#b7791f", fillOpacity: 0.12 })
+  ]).addTo(map);
+  els.openStoreButton.hidden = true;
+  els.status.textContent = "Počítám obyvatele ve spádové oblasti…";
+  try {
+    const result = await fetchCatchmentPopulation(candidate.lat, candidate.lon, STORE_FORMATS.cornerShop.catchmentRadiusM);
+    candidate.population = result.population;
+    els.status.textContent = `Tady žije ve spádové oblasti asi ${result.population.toLocaleString("cs-CZ")} obyvatel. Klikni jinam pro jiné místo, nebo obchod otevři.`;
+  } catch (error) {
+    els.status.textContent = `Populaci se nepodařilo načíst (${error.message}). Můžeš obchod otevřít s odhadem, nebo kliknout jinam.`;
+  }
+  els.openStoreButton.hidden = false;
+}
+
+async function refreshStorePopulation(store) {
+  try {
+    const result = await fetchCatchmentPopulation(store.lat, store.lon, store.catchmentRadiusM);
+    store.catchmentPopulation = result.population;
+  } catch {
+    store.catchmentPopulation = null;
+  }
+  saveState(state);
+  render();
+}
+
+els.openStoreButton.addEventListener("click", () => {
+  if (!candidate || state.stores.length) return;
   const format = STORE_FORMATS.cornerShop;
   if (state.cash < format.openingCost) {
     els.status.textContent = "Nemáš dost hotovosti na otevření obchůdku.";
     return;
   }
   state.cash -= format.openingCost;
-  state.stores.push(createStore("cornerShop", latlng.lat, latlng.lng));
+  const store = createStore("cornerShop", candidate.lat, candidate.lon);
+  store.catchmentPopulation = candidate.population;
+  state.stores.push(store);
+  candidate = null;
+  if (candidateLayer) candidateLayer.remove();
+  els.openStoreButton.hidden = true;
   saveState(state);
   render();
-}
-
+  if (!Number.isFinite(store.catchmentPopulation)) refreshStorePopulation(store);
+});
 els.cityForm.addEventListener("submit", async event => {
   event.preventDefault();
   const query = els.cityInput.value.trim();
@@ -176,6 +215,7 @@ els.upgradeButton.addEventListener("click", () => {
   }
   saveState(state);
   render();
+  refreshStorePopulation(store);
 });
 els.orderButton.addEventListener("click", () => {
   const store = currentStore();
@@ -198,3 +238,4 @@ els.resetButton.addEventListener("click", () => {
 
 if (state.startCity) map.setView([state.startCity.lat, state.startCity.lon], 14);
 render();
+if (currentStore() && !Number.isFinite(currentStore().catchmentPopulation)) refreshStorePopulation(currentStore());
