@@ -4,13 +4,14 @@ import { createStore, STORE_FORMATS } from "./stores.js";
 import { advanceDay, ASSORTMENTS, simulateStoreDay } from "./economy.js";
 
 let state = loadState();
-let autoTimer = null;
+let speed = 0;
+state.dayProgress = state.dayProgress || 0;
 const drawnStores = new Map();
 const els = Object.fromEntries([
   "cash", "day", "storeCount", "customers", "status", "cityForm", "cityInput",
   "resetButton", "storeControls", "priceInput", "priceLabel", "assortmentInput",
   "staffLabel", "checkoutLabel", "staffMinus", "staffPlus", "checkoutMinus",
-  "checkoutPlus", "nextDayButton", "autoButton", "upgradeButton", "report"
+  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report"
 ].map(id => [id, document.getElementById(id)]));
 
 const map = createMap(placeFirstStore);
@@ -38,6 +39,10 @@ function render() {
     ? simulateStoreDay(store).visitors.toLocaleString("cs-CZ")
     : "—";
   els.storeControls.hidden = !store;
+  const hour = 6 + 16 * state.dayProgress;
+  els.clockLabel.textContent = `${String(Math.floor(hour)).padStart(2, "0")}:${String(Math.floor((hour % 1) * 60)).padStart(2, "0")}`;
+  els.dayProgress.value = state.dayProgress;
+  els.speedLabel.textContent = speed === 0 ? "pauza" : `${speed}× · den ≈ ${Math.round(60 / speed)} s`;
   for (const item of state.stores) {
     if (!drawnStores.has(item.id)) drawnStores.set(item.id, drawStore(map, item));
   }
@@ -112,25 +117,25 @@ els.staffMinus.addEventListener("click", () => updateStore(store => { store.staf
 els.staffPlus.addEventListener("click", () => updateStore(store => { store.staff = Math.min(30, store.staff + 1); }));
 els.checkoutMinus.addEventListener("click", () => updateStore(store => { store.checkouts = Math.max(1, store.checkouts - 1); }));
 els.checkoutPlus.addEventListener("click", () => updateStore(store => { store.checkouts = Math.min(20, store.checkouts + 1); }));
-els.nextDayButton.addEventListener("click", () => {
+function finishDay() {
   advanceDay(state);
+  state.dayProgress = 0;
   saveState(state);
   render();
-});
-els.autoButton.addEventListener("click", () => {
-  if (autoTimer) {
-    clearInterval(autoTimer);
-    autoTimer = null;
-    els.autoButton.textContent = "Automaticky: vypnuto";
-  } else {
-    autoTimer = setInterval(() => {
-      advanceDay(state);
-      saveState(state);
-      render();
-    }, 2000);
-    els.autoButton.textContent = "Automaticky: zapnuto";
-  }
-});
+}
+els.nextDayButton.addEventListener("click", finishDay);
+for (const button of document.querySelectorAll(".speedButton")) {
+  button.addEventListener("click", () => {
+    speed = Number(button.dataset.speed);
+    render();
+  });
+}
+setInterval(() => {
+  if (!speed || !currentStore()) return;
+  state.dayProgress += (0.25 * speed) / 60;
+  if (state.dayProgress >= 1) finishDay();
+  else render();
+}, 250);
 els.upgradeButton.addEventListener("click", () => {
   const store = currentStore();
   if (!store) return;

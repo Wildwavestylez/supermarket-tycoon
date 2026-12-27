@@ -60,7 +60,9 @@
         </label>
         <div class="row"><span>Zaměstnanci: <b id="staffLabel">2</b></span><span class="buttons"><button class="secondary small" id="staffMinus" type="button">−</button><button class="secondary small" id="staffPlus" type="button">+</button></span></div>
         <div class="row"><span>Pokladny: <b id="checkoutLabel">1</b></span><span class="buttons"><button class="secondary small" id="checkoutMinus" type="button">−</button><button class="secondary small" id="checkoutPlus" type="button">+</button></span></div>
-        <div class="row"><button id="nextDayButton" type="button">Další den ▶</button><button class="secondary" id="autoButton" type="button">Automaticky: vypnuto</button></div>
+        <div class="row"><button id="nextDayButton" type="button">Další den ▶</button><span class="buttons"><button class="secondary small speedButton" data-speed="0" type="button">⏸</button><button class="secondary small speedButton" data-speed="1" type="button">1×</button><button class="secondary small speedButton" data-speed="4" type="button">4×</button><button class="secondary small speedButton" data-speed="16" type="button">16×</button></span></div>
+        <div class="row"><span>Čas: <b id="clockLabel">06:00</b></span><span id="speedLabel">pauza</span></div>
+        <progress id="dayProgress" max="1" value="0" style="width:100%"></progress>
         <button class="secondary" id="upgradeButton" type="button">Upgrade prodejny</button>
         <div id="report">Zatím žádný uzavřený den.</div>
       </section>
