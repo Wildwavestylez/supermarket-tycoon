@@ -1,40 +1,72 @@
 import { clearState, loadState, saveState } from "./save.js";
 import { createMap, drawStore } from "./map.js";
 import { createStore, STORE_FORMATS } from "./stores.js";
-import { estimateCatchmentCustomers } from "./population.js";
+import { advanceDay, ASSORTMENTS, simulateStoreDay } from "./economy.js";
 
 let state = loadState();
+let autoTimer = null;
 const drawnStores = new Map();
-const els = {
-  cash: document.getElementById("cash"),
-  day: document.getElementById("day"),
-  storeCount: document.getElementById("storeCount"),
-  customers: document.getElementById("customers"),
-  status: document.getElementById("status"),
-  cityForm: document.getElementById("cityForm"),
-  cityInput: document.getElementById("cityInput"),
-  resetButton: document.getElementById("resetButton")
-};
+const els = Object.fromEntries([
+  "cash", "day", "storeCount", "customers", "status", "cityForm", "cityInput",
+  "resetButton", "storeControls", "priceInput", "priceLabel", "assortmentInput",
+  "staffLabel", "checkoutLabel", "staffMinus", "staffPlus", "checkoutMinus",
+  "checkoutPlus", "nextDayButton", "autoButton", "upgradeButton", "report"
+].map(id => [id, document.getElementById(id)]));
 
 const map = createMap(placeFirstStore);
+for (const assortment of ASSORTMENTS) {
+  const option = document.createElement("option");
+  option.value = assortment.level;
+  option.textContent = assortment.name;
+  els.assortmentInput.append(option);
+}
 
 function money(value) {
   return `${Math.round(value).toLocaleString("cs-CZ")} Kč`;
 }
 
+function currentStore() {
+  return state.stores[0] || null;
+}
+
 function render() {
+  const store = currentStore();
   els.cash.textContent = money(state.cash);
   els.day.textContent = state.day.toLocaleString("cs-CZ");
   els.storeCount.textContent = state.stores.length.toLocaleString("cs-CZ");
-  els.customers.textContent = state.stores
-    .reduce((sum, store) => sum + estimateCatchmentCustomers(store), 0)
-    .toLocaleString("cs-CZ");
-  for (const store of state.stores) {
-    if (!drawnStores.has(store.id)) drawnStores.set(store.id, drawStore(map, store));
+  els.customers.textContent = store
+    ? simulateStoreDay(store).visitors.toLocaleString("cs-CZ")
+    : "—";
+  els.storeControls.hidden = !store;
+  for (const item of state.stores) {
+    if (!drawnStores.has(item.id)) drawnStores.set(item.id, drawStore(map, item));
   }
-  if (state.stores.length) {
-    els.status.textContent = "První obchůdek stojí. Další krok: sortiment, ceny, zaměstnanci a denní ekonomika.";
-  }
+  if (!store) return;
+
+  const format = STORE_FORMATS[store.formatId];
+  els.status.textContent = `${format.name} je otevřený. Reputace ${Math.round(store.reputation ?? 55)} %.`;
+  els.priceInput.value = Math.round(store.priceLevel * 100);
+  els.priceLabel.textContent = `${Math.round(store.priceLevel * 100)} %`;
+  els.assortmentInput.value = store.assortmentLevel;
+  els.staffLabel.textContent = store.staff;
+  els.checkoutLabel.textContent = store.checkouts;
+  els.upgradeButton.disabled = !format.nextFormatId || state.cash < format.upgradeCost;
+  els.upgradeButton.textContent = format.nextFormatId
+    ? `Upgrade: ${STORE_FORMATS[format.nextFormatId].name} (${money(format.upgradeCost)})`
+    : "Maximální formát";
+
+  const report = store.lastReport;
+  els.report.textContent = report
+    ? `Poslední den\nZákazníci: ${report.visitors} (kapacita ${report.capacity}, neobslouženo ${report.unserved})\nTržby: ${money(report.revenue)}\nZboží: −${money(report.goodsCost)}\nProvoz: −${money(report.operatingCosts)}\nZisk: ${money(report.profit)}`
+    : "Zatím žádný uzavřený den. Nastav obchod a stiskni Další den.";
+}
+
+function updateStore(change) {
+  const store = currentStore();
+  if (!store) return;
+  change(store);
+  saveState(state);
+  render();
 }
 
 function placeFirstStore(latlng) {
@@ -70,6 +102,53 @@ els.cityForm.addEventListener("submit", async event => {
   }
 });
 
+els.priceInput.addEventListener("input", () => updateStore(store => {
+  store.priceLevel = Number(els.priceInput.value) / 100;
+}));
+els.assortmentInput.addEventListener("change", () => updateStore(store => {
+  store.assortmentLevel = Number(els.assortmentInput.value);
+}));
+els.staffMinus.addEventListener("click", () => updateStore(store => { store.staff = Math.max(1, store.staff - 1); }));
+els.staffPlus.addEventListener("click", () => updateStore(store => { store.staff = Math.min(30, store.staff + 1); }));
+els.checkoutMinus.addEventListener("click", () => updateStore(store => { store.checkouts = Math.max(1, store.checkouts - 1); }));
+els.checkoutPlus.addEventListener("click", () => updateStore(store => { store.checkouts = Math.min(20, store.checkouts + 1); }));
+els.nextDayButton.addEventListener("click", () => {
+  advanceDay(state);
+  saveState(state);
+  render();
+});
+els.autoButton.addEventListener("click", () => {
+  if (autoTimer) {
+    clearInterval(autoTimer);
+    autoTimer = null;
+    els.autoButton.textContent = "Automaticky: vypnuto";
+  } else {
+    autoTimer = setInterval(() => {
+      advanceDay(state);
+      saveState(state);
+      render();
+    }, 2000);
+    els.autoButton.textContent = "Automaticky: zapnuto";
+  }
+});
+els.upgradeButton.addEventListener("click", () => {
+  const store = currentStore();
+  if (!store) return;
+  const format = STORE_FORMATS[store.formatId];
+  if (!format.nextFormatId || state.cash < format.upgradeCost) return;
+  state.cash -= format.upgradeCost;
+  store.formatId = format.nextFormatId;
+  const next = STORE_FORMATS[store.formatId];
+  store.name = next.name;
+  store.catchmentRadiusM = next.catchmentRadiusM;
+  const drawn = drawnStores.get(store.id);
+  if (drawn) {
+    drawn.catchment.setRadius(next.catchmentRadiusM);
+    drawn.marker.setPopupContent(`<b>🛒 ${next.name}</b><br>Spádová oblast: ${next.catchmentRadiusM} m`);
+  }
+  saveState(state);
+  render();
+});
 els.resetButton.addEventListener("click", () => {
   clearState();
   location.reload();

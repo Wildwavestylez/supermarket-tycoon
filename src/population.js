@@ -3,5 +3,5 @@
 // only boundary tiles recalculated when a catchment changes.
 export function estimateCatchmentCustomers(store) {
   // Temporary placeholder until population tiles are connected.
-  return Math.round(store.catchmentRadiusM * 0.55);
+  return Math.round(store.catchmentRadiusM * 2.2);
 }

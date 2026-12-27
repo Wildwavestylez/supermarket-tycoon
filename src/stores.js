@@ -4,8 +4,48 @@ export const STORE_FORMATS = {
     name: "Obchůdek na rohu",
     catchmentRadiusM: 650,
     openingCost: 180000,
-    dailyFixedCost: 4200,
-    capacityCustomersPerDay: 420
+    upgradeCost: 650000,
+    nextFormatId: "smallSupermarket",
+    capacityCustomersPerDay: 420,
+    averageBasket: 240,
+    dailyRent: 2500,
+    dailyUtilities: 600
+  },
+  smallSupermarket: {
+    id: "smallSupermarket",
+    name: "Malý supermarket",
+    catchmentRadiusM: 1100,
+    openingCost: 650000,
+    upgradeCost: 2500000,
+    nextFormatId: "supermarket",
+    capacityCustomersPerDay: 950,
+    averageBasket: 380,
+    dailyRent: 6500,
+    dailyUtilities: 1600
+  },
+  supermarket: {
+    id: "supermarket",
+    name: "Supermarket",
+    catchmentRadiusM: 1800,
+    openingCost: 2500000,
+    upgradeCost: 9000000,
+    nextFormatId: "hypermarket",
+    capacityCustomersPerDay: 2200,
+    averageBasket: 520,
+    dailyRent: 16000,
+    dailyUtilities: 4200
+  },
+  hypermarket: {
+    id: "hypermarket",
+    name: "Hypermarket",
+    catchmentRadiusM: 3200,
+    openingCost: 9000000,
+    upgradeCost: null,
+    nextFormatId: null,
+    capacityCustomersPerDay: 5500,
+    averageBasket: 720,
+    dailyRent: 45000,
+    dailyUtilities: 12000
   }
 };
 
@@ -22,6 +62,8 @@ export function createStore(formatId, lat, lon) {
     assortmentLevel: 1,
     staff: 2,
     checkouts: 1,
-    openedDay: 1
+    reputation: 55,
+    openedDay: 1,
+    lastReport: null
   };
 }

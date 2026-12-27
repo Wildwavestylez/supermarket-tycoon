@@ -21,6 +21,13 @@
     button { padding: 10px 12px; border: 0; border-radius: 10px; background: #176b3a; color: white; font-weight: 700; cursor: pointer; }
     button.secondary { background: #e7ece3; color: #243024; }
     #status { background: #fff8dd; border: 1px solid #ead98a; border-radius: 12px; padding: 10px; line-height: 1.4; }
+    .controls { display: grid; gap: 12px; margin: 16px 0; }
+    .controls label { display: grid; gap: 6px; font-weight: 700; }
+    .controls select, .controls input[type="range"] { width: 100%; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .row .buttons { display: flex; gap: 6px; }
+    .small { padding: 6px 10px; }
+    #report { white-space: pre-line; background: white; border: 1px solid #dfe4da; border-radius: 12px; padding: 10px; line-height: 1.5; }
     @media (max-width: 760px) {
       #app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
       #panel { border-right: 0; border-bottom: 1px solid #d8ddd2; }
@@ -44,6 +51,19 @@
         <button type="submit">Najít</button>
       </form>
       <div id="status">Najdi startovní město a potom klikni na mapu, kam umístíš první obchůdek.</div>
+      <section class="controls" id="storeControls" hidden>
+        <label>Cenová hladina: <span id="priceLabel">100 %</span>
+          <input id="priceInput" type="range" min="80" max="130" step="1" value="100">
+        </label>
+        <label>Sortiment
+          <select id="assortmentInput"></select>
+        </label>
+        <div class="row"><span>Zaměstnanci: <b id="staffLabel">2</b></span><span class="buttons"><button class="secondary small" id="staffMinus" type="button">−</button><button class="secondary small" id="staffPlus" type="button">+</button></span></div>
+        <div class="row"><span>Pokladny: <b id="checkoutLabel">1</b></span><span class="buttons"><button class="secondary small" id="checkoutMinus" type="button">−</button><button class="secondary small" id="checkoutPlus" type="button">+</button></span></div>
+        <div class="row"><button id="nextDayButton" type="button">Další den ▶</button><button class="secondary" id="autoButton" type="button">Automaticky: vypnuto</button></div>
+        <button class="secondary" id="upgradeButton" type="button">Upgrade prodejny</button>
+        <div id="report">Zatím žádný uzavřený den.</div>
+      </section>
       <p><button class="secondary" id="resetButton" type="button">Resetovat hru</button></p>
     </section>
     <section id="map" aria-label="Mapa"></section>
