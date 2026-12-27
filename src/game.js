@@ -1,10 +1,10 @@
-import { clearState, loadState, saveState } from "./save.js";
-import { createMap, drawStore } from "./map.js";
-import { createStore, STORE_FORMATS } from "./stores.js";
-import { advanceDay, ASSORTMENTS, CATEGORIES, ensureInventory, finishDay as finishEconomyDay, effectivePopulation, orderGoods, pendingUnits, simulateSlice, simulateStoreDay, stockTotal } from "./economy.js";
-import { fetchCatchmentPopulation } from "./population.js";
-import { advanceCompetition, ensureCompetition } from "./competitors.js";
-import { buyTruck, CARGO_PRESETS, createWarehouse, dispatchTruck, ensureLogistics, orderToWarehouse, processLogistics, TRUCK_COST, WAREHOUSE_COST, warehouseStock } from "./logistics.js";
+import { clearState, loadState, saveState } from "./save.js?v=20261227-menu2";
+import { createMap, drawStore } from "./map.js?v=20261227-menu2";
+import { createStore, STORE_FORMATS } from "./stores.js?v=20261227-menu2";
+import { advanceDay, ASSORTMENTS, CATEGORIES, ensureInventory, finishDay as finishEconomyDay, effectivePopulation, orderGoods, pendingUnits, simulateSlice, simulateStoreDay, stockTotal } from "./economy.js?v=20261227-menu2";
+import { fetchCatchmentPopulation } from "./population.js?v=20261227-menu2";
+import { advanceCompetition, ensureCompetition } from "./competitors.js?v=20261227-menu2";
+import { buyTruck, CARGO_PRESETS, createWarehouse, dispatchTruck, ensureLogistics, orderToWarehouse, processLogistics, TRUCK_COST, WAREHOUSE_COST, warehouseStock } from "./logistics.js?v=20261227-menu2";
 
 let state = loadState();
 let speed = 0;

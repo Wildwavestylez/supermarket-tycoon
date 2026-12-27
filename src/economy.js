@@ -1,5 +1,5 @@
-import { STORE_FORMATS } from "./stores.js";
-import { estimateCatchmentCustomers } from "./population.js";
+import { STORE_FORMATS } from "./stores.js?v=20261227-menu2";
+import { estimateCatchmentCustomers } from "./population.js?v=20261227-menu2";
 
 export const ASSORTMENTS = [
   { level: 1, name: "Základní potraviny", demand: 0.9, basket: 0.95, dailyCost: 350 },

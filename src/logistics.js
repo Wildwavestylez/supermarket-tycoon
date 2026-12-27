@@ -1,5 +1,5 @@
-import { activeCategories, CATEGORIES, ensureInventory, stockTotal } from "./economy.js";
-import { STORE_FORMATS } from "./stores.js";
+import { activeCategories, CATEGORIES, ensureInventory, stockTotal } from "./economy.js?v=20261227-menu2";
+import { STORE_FORMATS } from "./stores.js?v=20261227-menu2";
 
 export const WAREHOUSE_COST = 450000;
 export const WAREHOUSE_CAPACITY = 30000;
