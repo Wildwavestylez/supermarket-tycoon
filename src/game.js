@@ -20,7 +20,7 @@ const els = Object.fromEntries([
   "cash", "day", "storeCount", "customers", "status", "cityForm", "cityInput",
   "resetButton", "storeControls", "priceInput", "priceLabel", "assortmentInput",
   "staffLabel", "checkoutLabel", "staffMinus", "staffPlus", "checkoutMinus",
-  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report", "inventory", "orderButton", "autoOrderInput", "deliveryStatus", "openStoreButton", "storeList", "newStoreButton", "messages", "logisticsStatus", "buildWarehouseButton", "buyTruckButton", "orderWarehouseButton", "dispatchStoreInput", "cargoInput", "dispatchButton", "autoDispatchInput", "truckStatus"
+  "checkoutPlus", "nextDayButton", "clockLabel", "speedLabel", "dayProgress", "upgradeButton", "report", "inventory", "orderButton", "autoOrderInput", "deliveryStatus", "openStoreButton", "storeList", "newStoreButton", "messages", "formatLabel", "formatInput", "logisticsStatus", "buildWarehouseButton", "buyTruckButton", "orderWarehouseButton", "dispatchStoreInput", "cargoInput", "dispatchButton", "autoDispatchInput", "truckStatus"
 ].map(id => [id, document.getElementById(id)]));
 
 const map = createMap(placeFirstStore);
@@ -36,6 +36,12 @@ for (const [id, preset] of Object.entries(CARGO_PRESETS)) {
   option.value = id;
   option.textContent = preset.name;
   els.cargoInput.append(option);
+}
+for (const format of Object.values(STORE_FORMATS)) {
+  const option = document.createElement("option");
+  option.value = format.id;
+  option.textContent = `${format.name} (${format.openingCost.toLocaleString("cs-CZ")} Kč)`;
+  els.formatInput.append(option);
 }
 ensureLogistics(state);
 
@@ -165,10 +171,11 @@ function updateStore(change) {
 
 async function placeFirstStore(latlng) {
   if (state.stores.length && !placingStore) return;
-  candidate = { lat: latlng.lat, lon: latlng.lng, population: null, type: placingType };
+  candidate = { lat: latlng.lat, lon: latlng.lng, population: null, type: placingType, formatId: els.formatInput.value || "cornerShop" };
   if (placingType === "warehouse") {
     if (candidateLayer) candidateLayer.remove();
     candidateLayer = L.marker([candidate.lat, candidate.lon]).addTo(map);
+    els.formatLabel.hidden = true;
     els.openStoreButton.textContent = `Postavit sklad zde (${money(WAREHOUSE_COST)})`;
     els.openStoreButton.hidden = false;
     els.status.textContent = "Tady může stát sklad. Klikni jinam pro jiné místo, nebo sklad postav.";
@@ -177,15 +184,16 @@ async function placeFirstStore(latlng) {
   if (candidateLayer) candidateLayer.remove();
   candidateLayer = L.layerGroup([
     L.marker([candidate.lat, candidate.lon]),
-    L.circle([candidate.lat, candidate.lon], { radius: STORE_FORMATS.cornerShop.catchmentRadiusM, color: "#b7791f", fillOpacity: 0.12 })
+    L.circle([candidate.lat, candidate.lon], { radius: STORE_FORMATS[candidate.formatId].catchmentRadiusM, color: "#b7791f", fillOpacity: 0.12 })
   ]).addTo(map);
   els.openStoreButton.hidden = true;
-  els.openStoreButton.textContent = "Otevřít obchůdek zde (180 000 Kč)";
+  els.formatLabel.hidden = false;
+  els.openStoreButton.textContent = `Otevřít ${STORE_FORMATS[candidate.formatId].name} zde (${money(STORE_FORMATS[candidate.formatId].openingCost)})`;
   els.status.textContent = "Počítám obyvatele ve spádové oblasti…";
   try {
-    const result = await fetchCatchmentPopulation(candidate.lat, candidate.lon, STORE_FORMATS.cornerShop.catchmentRadiusM);
+    const result = await fetchCatchmentPopulation(candidate.lat, candidate.lon, STORE_FORMATS[candidate.formatId].catchmentRadiusM);
     candidate.population = result.population;
-    const tempStore = { ...createStore("cornerShop", candidate.lat, candidate.lon), catchmentPopulation: result.population };
+    const tempStore = { ...createStore(candidate.formatId, candidate.lat, candidate.lon), catchmentPopulation: result.population };
     const effective = effectivePopulation(tempStore, [...state.stores, tempStore]);
     els.status.textContent = `Tady žije ve spádové oblasti asi ${result.population.toLocaleString("cs-CZ")} obyvatel${effective < result.population ? `, po překryvu s tvými obchody efektivně ${effective.toLocaleString("cs-CZ")}` : ""}. Klikni jinam pro jiné místo, nebo obchod otevři.`;
   } catch (error) {
@@ -224,13 +232,13 @@ els.openStoreButton.addEventListener("click", () => {
     render();
     return;
   }
-  const format = STORE_FORMATS.cornerShop;
+  const format = STORE_FORMATS[candidate.formatId || "cornerShop"];
   if (state.cash < format.openingCost) {
-    els.status.textContent = "Nemáš dost hotovosti na otevření obchůdku.";
+    els.status.textContent = `Nemáš dost hotovosti na otevření: ${format.name}.`;
     return;
   }
   state.cash -= format.openingCost;
-  const store = createStore("cornerShop", candidate.lat, candidate.lon);
+  const store = createStore(format.id, candidate.lat, candidate.lon);
   store.catchmentPopulation = candidate.population;
   state.stores.push(store);
   state.selectedStoreId = store.id;
@@ -239,6 +247,7 @@ els.openStoreButton.addEventListener("click", () => {
   candidate = null;
   if (candidateLayer) candidateLayer.remove();
   els.openStoreButton.hidden = true;
+  els.formatLabel.hidden = true;
   saveState(state);
   render();
   if (!Number.isFinite(store.catchmentPopulation)) refreshStorePopulation(store);
@@ -247,6 +256,9 @@ els.newStoreButton.addEventListener("click", () => {
   placingStore = true;
   placingType = "store";
   els.status.textContent = "Klikni na mapu, kam chceš umístit novou prodejnu. Uvidíš populaci spádové oblasti před otevřením.";
+});
+els.formatInput.addEventListener("change", () => {
+  if (candidate && candidate.type === "store") placeFirstStore({ lat: candidate.lat, lng: candidate.lon });
 });
 els.cityForm.addEventListener("submit", async event => {
   event.preventDefault();
